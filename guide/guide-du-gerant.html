@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Planning de l’élevage — Guide du gérant</title>
+<!--
+  SOURCE DU GUIDE DU GÉRANT (guide-du-gerant.pdf, à la racine du dépôt).
+  Données d'exemple FICTIVES (Ferme des Tilleuls). Les images sont dans guide/img.
+  Pour refaire le PDF (Google Chrome, sans fenêtre), depuis la racine du dépôt :
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --no-pdf-header-footer \
+      --print-to-pdf=guide-du-gerant.pdf "file://$PWD/guide/guide-du-gerant.html"
+  Chaque <section class="page"> est une page A4 : un contenu trop long déborde sur la page suivante, à vérifier.
+-->
+<style>
+@page{size:A4;margin:0}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;color:#1f2328;font-size:10.2pt;line-height:1.5;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.page{width:210mm;height:297mm;padding:15mm 16mm 18mm;position:relative;overflow:hidden;page-break-after:always;break-after:page}
+.page:last-child{page-break-after:auto;break-after:auto}
+.num{position:absolute;bottom:9mm;left:0;right:0;text-align:center;font-size:8.5pt;color:#6b7075}
+h1{font-size:19pt;line-height:1.2;margin:0 0 9pt;padding-bottom:5pt;border-bottom:1.6pt solid #4f8a8b}
+h1 .n{color:#4f8a8b}
+h2{font-size:12.5pt;color:#4f8a8b;margin:13pt 0 5pt}
+h1+h2,h1+p+h2{margin-top:8pt}
+p{margin:0 0 6pt}
+ul,ol{margin:0 0 7pt;padding-left:15pt}
+li{margin:0 0 3pt}
+.lead{color:#3d4247}
+.small{font-size:8.6pt;color:#4b5055}
+code,.f{font-family:Menlo,"SF Mono",Consolas,monospace}
+.formula{font-family:Menlo,"SF Mono",Consolas,monospace;font-size:9.6pt;background:#f5f4ef;border:1px solid #e4e1d6;border-left:3.5pt solid #4f8a8b;border-radius:4pt;padding:6pt 10pt;margin:0 0 8pt;white-space:pre-wrap}
+.box{border-radius:5pt;padding:7pt 10pt;margin:0 0 9pt}
+.box b.t{display:block;margin-bottom:2pt}
+.ex{background:#e6f1f1;border:1px solid #c4dcdc}
+.ex b.t{color:#4f8a8b}
+.warn{background:#fdf3d6;border:1px solid #ecd58a}
+.warn b.t{color:#8a5a12}
+.note{background:#f6f6f4;border:1px solid #e3e3df}
+.tag{display:inline-block;font-size:8pt;font-weight:700;padding:0 5pt;border-radius:4pt}
+.tag.ex{color:#4f8a8b}.tag.warn{color:#8a5a12}
+.new{display:inline-block;font-size:7.5pt;font-weight:700;color:#fff;background:#4f8a8b;border-radius:3pt;padding:0 4pt;vertical-align:1.5pt;margin-left:3pt}
+figure{margin:0 0 9pt}
+figure img{display:block;width:100%;border:1px solid #e2dcc4;border-radius:5pt}
+figure.half img{width:62%}
+figcaption{font-size:9pt;color:#4b5055;margin-top:3pt}
+table{border-collapse:collapse;width:100%;margin:0 0 9pt;font-size:9pt}
+th,td{border:1px solid #dcdcd6;padding:3.5pt 5pt;text-align:left;vertical-align:top}
+th{background:#f3f3ef;font-weight:700}
+td.k{font-weight:700;white-space:nowrap}
+.steps{list-style:none;padding:0}
+.steps li{position:relative;padding-left:20pt;margin-bottom:5pt}
+.steps li span{position:absolute;left:0;top:0;width:14pt;height:14pt;border-radius:50%;background:#4f8a8b;color:#fff;font-size:8pt;font-weight:700;text-align:center;line-height:14pt}
+.toc{width:100%;border:0;margin:0 0 14pt;font-size:10pt}
+.toc td{border:0;padding:2.4pt 0}
+.toc td.p{text-align:right;width:20pt;font-weight:700}
+.toc tr.s td{font-weight:400;color:#4b5055;padding-left:12pt;font-size:9.2pt}
+.toc tr:not(.s) td:first-child{font-weight:700}
+.dots{border-bottom:1px dotted #b9b9b2}
+.cover{display:flex;flex-direction:column;justify-content:center}
+.cover .kick{color:#4f8a8b;font-weight:700;letter-spacing:.08em;font-size:10.5pt}
+.cover h1{font-size:30pt;border:0;margin:6pt 0 4pt;padding:0}
+.cover .sub{font-size:13pt;color:#4b5055;margin-bottom:14pt}
+.cover hr{border:0;border-top:1.6pt solid #4f8a8b;margin:0 0 12pt}
+.faq b.q{display:block;margin-top:7pt}
+</style>
+</head>
+<body>
+
+<!-- ============ 1. COUVERTURE ============ -->
+<section class="page cover">
+  <div class="kick">GUIDE DU GÉRANT</div>
+  <h1>Planning de l’élevage</h1>
+  <div class="sub">Comprendre l’outil et vérifier ses calculs</div>
+  <hr>
+  <p class="lead">Tous les exemples de ce guide suivent une même équipe <b>fictive</b>, la <b>Ferme des Tilleuls</b> : <b>Julien Moreau</b>, le gérant, et deux salariés, <b>Léa Bernard</b> et <b>Hugo Lefèvre</b>. Les captures d’écran viennent de l’outil, avec ces données d’exemple, sur les mois de décembre 2026 et janvier 2027.</p>
+  <p class="lead">Version de décembre 2026. Nouveautés : réglages des activités (fermeture les jours fériés, jours d’ouverture d’affilée), date de prise en compte d’une personne, repos des semaines à cheval sur deux mois.</p>
+</section>
+
+<!-- ============ 2. SOMMAIRE ============ -->
+<section class="page">
+  <h1>Sommaire</h1>
+  <table class="toc">
+    <tr><td>1. L’outil en bref</td><td class="dots"></td><td class="p">3</td></tr>
+    <tr><td>2. Mettre en place : Réglages et Équipe</td><td class="dots"></td><td class="p">4</td></tr>
+    <tr><td>3. Générer et ajuster le planning</td><td class="dots"></td><td class="p">7</td></tr>
+    <tr><td>4. Les calculs, pas à pas</td><td class="dots"></td><td class="p">9</td></tr>
+    <tr class="s"><td>4.1 Heures prévues</td><td class="dots"></td><td class="p">9</td></tr>
+    <tr class="s"><td>4.2 Valeur d’un jour de congé</td><td class="dots"></td><td class="p">9</td></tr>
+    <tr class="s"><td>4.3 Quels jours de congé sont décomptés</td><td class="dots"></td><td class="p">9</td></tr>
+    <tr class="s"><td>4.4 Heures à faire du mois</td><td class="dots"></td><td class="p">10</td></tr>
+    <tr class="s"><td>4.5 Heures sup. du mois et compteur</td><td class="dots"></td><td class="p">10</td></tr>
+    <tr class="s"><td>4.6 Solde de congés</td><td class="dots"></td><td class="p">11</td></tr>
+    <tr class="s"><td>4.7 Semaines à cheval sur deux mois</td><td class="dots"></td><td class="p">11</td></tr>
+    <tr class="s"><td>4.8 Arrivée en cours de mois</td><td class="dots"></td><td class="p">12</td></tr>
+    <tr class="s"><td>4.9 Activité ouverte au plus N jours d’affilée</td><td class="dots"></td><td class="p">12</td></tr>
+    <tr><td>5. Au quotidien : congés et indisponibilités</td><td class="dots"></td><td class="p">13</td></tr>
+    <tr><td>6. Fin de mois : valider et suivre les heures sup.</td><td class="dots"></td><td class="p">14</td></tr>
+    <tr><td>7. Imprimer et envoyer</td><td class="dots"></td><td class="p">15</td></tr>
+    <tr><td>8. Vérifier un calcul soi-même</td><td class="dots"></td><td class="p">16</td></tr>
+    <tr><td>9. Questions fréquentes</td><td class="dots"></td><td class="p">17</td></tr>
+  </table>
+  <div class="box note"><b class="t">Comment lire ce guide</b>Les chapitres 1 à 3 expliquent l’utilisation. Le chapitre 4 détaille chaque calcul avec des chiffres que vous pouvez refaire à la calculatrice. Le chapitre 8 est une fiche de vérification à suivre pas à pas. Les encadrés <span class="tag ex">Exemple</span> reprennent les chiffres de la Ferme des Tilleuls ; les encadrés <span class="tag warn">Attention</span> signalent un piège fréquent. La mention <span class="new">nouveau</span> signale ce qui a changé en décembre 2026.</div>
+  <div class="num">2</div>
+</section>
+
+<!-- ============ 3. CHAPITRE 1 ============ -->
+<section class="page">
+  <h1><span class="n">1.</span> L’outil en bref</h1>
+  <p class="lead">Une seule page, ouverte dans Google Chrome, qui prépare le planning du mois, compte les heures de chacun et suit les congés et les heures sup.</p>
+  <h2>Où sont les données</h2>
+  <ul>
+    <li>La page travaille dans <b>un dossier de votre ordinateur</b>, choisi à la première ouverture. Elle y écrit deux fichiers : <b>planning-elevage-donnees.json</b> (l’équipe, les créneaux, les plannings) et <b>planning-elevage.log</b> (le journal : une ligne par modification, avec la date et l’heure).</li>
+    <li>Rien n’est envoyé sur internet. Seul le bouton « Envoyer par Gmail » ouvre Gmail, et seulement quand vous cliquez dessus.</li>
+    <li>Chaque modification est enregistrée aussitôt dans le fichier. Après un clic sur un bouton « Enregistrer », un encart vert-bleu « <b>✓ … enregistré</b> » apparaît quelques secondes en bas de l’écran pour le confirmer.</li>
+  </ul>
+  <h2>Les trois onglets</h2>
+  <table>
+    <tr><th style="width:18%">Onglet</th><th>À quoi il sert</th></tr>
+    <tr><td class="k">Planning</td><td>Le calendrier du mois, les heures de chacun, les congés et indisponibilités, la validation du mois. C’est l’onglet de tous les jours.</td></tr>
+    <tr><td class="k">Équipe</td><td>La fiche de chaque personne : contrat, date de prise en compte, repos, créneaux possibles, solde de congés, historique des heures sup.</td></tr>
+    <tr><td class="k">Réglages</td><td>Les créneaux de travail, les règles de répartition, les jours fériés, les réglages des activités.</td></tr>
+  </table>
+  <p>Équipe et Réglages n’apparaissent que lorsque l’interrupteur <b>Administration</b> (en haut à droite) est activé.</p>
+  <h2>Le déroulement d’un mois</h2>
+  <ol class="steps">
+    <li><span>1</span><b>Avant de générer</b> : poser les congés et indisponibilités déjà connus (boutons « Congés » et « Indisponible »).</li>
+    <li><span>2</span><b>Générer le planning</b> : l’outil propose un brouillon.</li>
+    <li><span>3</span><b>Vérifier et ajuster</b> : lire les cartes d’heures et les « Points à vérifier », changer une personne si besoin, puis <b>Enregistrer</b>.</li>
+    <li><span>4</span><b>Pendant le mois</b> : poser un congé ou une indisponibilité imprévus, retoucher avec « Modifier ».</li>
+    <li><span>5</span><b>En fin de mois</b> : <b>Valider le mois</b> (cadenas). Les heures sont arrêtées et l’écart de chacun s’ajoute à son compteur d’heures sup.</li>
+  </ol>
+  <h2>L’équipe de l’exemple</h2>
+  <table>
+    <tr><th>Personne</th><th>Contrat</th><th>Repos</th><th>Créneaux possibles</th></tr>
+    <tr><td class="k">Julien Moreau<br><span class="small" style="font-weight:400">gérant</span></td><td>aucune heure comptée</td><td>—</td><td>Présent d’office : élevage du matin les lun., mar., jeu., ven., sam. ; élevage 17h–18h tous les jours.</td></tr>
+    <tr><td class="k">Léa Bernard</td><td>152 h par mois</td><td>2 jours par semaine, 2 dimanches par mois</td><td>Élevage du matin (sauf le mercredi) et magasin 14h30–18h30.</td></tr>
+    <tr><td class="k">Hugo Lefèvre</td><td>90 h par mois</td><td>2 jours par semaine, 2 dimanches par mois</td><td>Élevage du matin, tous les jours.</td></tr>
+  </table>
+  <div class="num">3</div>
+</section>
+
+<!-- ============ 4. CHAPITRE 2 : créneaux ============ -->
+<section class="page">
+  <h1><span class="n">2.</span> Mettre en place : Réglages et Équipe</h1>
+  <p class="lead">À faire une fois, puis à retoucher quand l’organisation change.</p>
+  <h2>Les créneaux de travail (Réglages)</h2>
+  <figure><img src="img/creneaux.jpg" alt="Tableau des créneaux de travail"><figcaption>Réglages → Créneaux de travail : les quatre créneaux de la Ferme des Tilleuls.</figcaption></figure>
+  <table>
+    <tr><th style="width:26%">Colonne</th><th>Signification</th></tr>
+    <tr><td>Activité</td><td>Texte libre (Élevage, Magasin…). Sert à regrouper les heures par activité, et à régler l’activité (carte « Activités », page 6).</td></tr>
+    <tr><td>Jours</td><td>Jours de la semaine où le créneau existe (le magasin est fermé le mercredi et le dimanche).</td></tr>
+    <tr><td>Horaires d’hiver / d’été</td><td>Facultatifs : un créneau sans horaires d’hiver n’existe pas l’hiver (ici, 20h–21h n’existe que l’été). L’été va du dernier dimanche de mars au dernier dimanche d’octobre (ou entre deux dates fixes, au choix).</td></tr>
+    <tr><td>Au moins / Au plus</td><td>Nombre de personnes. « Au moins 1 » = créneau <b>indispensable</b>. Les places au-delà du minimum servent à compléter les heures de ceux qui en manquent.</td></tr>
+    <tr><td>Gérant jamais seul</td><td>Le gérant ne compte pas dans le minimum : il faut un salarié avec lui.</td></tr>
+    <tr><td>Afficher si personne</td><td>Le créneau apparaît au planning même un jour où personne n’y est.</td></tr>
+    <tr><td>Ne jamais laisser vide</td><td>Pour chaque saison : le créneau est rempli en priorité ; s’il reste vide, il s’affiche en rouge avec la raison.</td></tr>
+  </table>
+  <div class="num">4</div>
+</section>
+
+<!-- ============ 5. Règles et jours fériés ============ -->
+<section class="page">
+  <h2 style="margin-top:0">Règles de répartition et jours fériés</h2>
+  <figure><img src="img/regles-jours-feries.jpg" alt="Règles de répartition et jours fériés"><figcaption>Les règles se cochent et se classent par ordre d’importance. Les jours fériés se saisissent à la main.</figcaption></figure>
+  <ul>
+    <li>Les <b>règles de répartition</b> (dimanches de repos, 2 jours de repos d’affilée, dimanches espacés) sont respectées <b>si possible</b>, dans l’ordre choisi : la règle n°1 passe avant la n°2, etc. Une règle décochée n’est pas appliquée.</li>
+    <li>Un <b>jour férié</b> est affiché au planning. Un congé posé ce jour-là <b>n’est pas décompté</b> (voir 4.3). Ses créneaux restent à tenir, sauf ceux d’une activité « <b>fermée les jours fériés</b> » (page suivante). <span class="new">nouveau</span></li>
+  </ul>
+  <div class="box warn"><b class="t">Attention</b>Après un changement dans Équipe ou Réglages, cliquez sur le bouton <b>Enregistrer</b> en bas de l’écran. Tant que ce n’est pas fait, l’onglet affiche « non enregistré ».</div>
+  <div class="num">5</div>
+</section>
+
+<!-- ============ 6. Activités et fiche ============ -->
+<section class="page">
+  <h2 style="margin-top:0">Les activités (Réglages) <span class="new">nouveau</span></h2>
+  <figure><img src="img/activites.jpg" alt="Carte Activités"><figcaption>Réglages → Activités : une ligne par activité saisie dans les créneaux. Ici, le magasin ferme les jours fériés.</figcaption></figure>
+  <ul>
+    <li><b>Fermé les jours fériés</b> (case à cocher) : les jours fériés saisis dans Réglages, les créneaux de cette activité n’existent pas. Ils ne sont pas à tenir et n’apparaissent pas au planning. La case du jour porte « <b>Fermé : Magasin</b> ». Les autres activités restent à tenir.</li>
+    <li><b>Ouvert au plus … jours d’affilée</b> (nombre de 1 à 31 ; vide = sans limite) : la génération ferme l’activité un jour avant que ce nombre soit dépassé, et choisit elle-même ce jour. Le jour de fermeture porte aussi « Fermé : … » et n’est pas signalé comme un créneau vide. Le calcul est détaillé en 4.9.</li>
+  </ul>
+  <figure class="half"><img src="img/calendrier-ferme.jpg" alt="Calendrier du 1er au 3 janvier"><figcaption>Le 1er janvier, férié : le magasin est fermé, l’élevage est tenu.</figcaption></figure>
+  <h2>La fiche d’une personne (Équipe)</h2>
+  <ul>
+    <li><b>Heures par mois</b> : le contrat (152 h pour Léa).</li>
+    <li><b>Prise en compte à partir du</b> (facultatif) : la date d’arrivée d’une personne en cours de mois. Avant, elle n’est jamais placée ; le mois de son arrivée, ses heures sont <b>proratisées</b> (4.8). <span class="new">nouveau</span></li>
+    <li><b>Jours de repos par semaine</b> et <b>dimanches de repos par mois</b> : respectés par la génération.</li>
+    <li><b>Congés au 1er juin</b> : le solde de l’année de congés (juin → mai), saisi à la main. Pour une arrivée en cours d’année, saisissez directement le solde au prorata.</li>
+    <li><b>Peut travailler</b> : les créneaux cochés et, pour chacun, les jours possibles (lettres L M M J V S D). <b>La génération ne place jamais quelqu’un sur un créneau ou un jour non coché.</b></li>
+    <li><b>Gérant</b> : aucune heure n’est comptée. Ses créneaux cochés sont ses <b>jours de présence fixes</b> : il y est placé d’office (sauf congé), et nulle part ailleurs par la génération. Il peut toujours s’ajouter à la main.</li>
+    <li>Adresse e-mail (facultative) : destinataire proposé pour l’envoi du planning.</li>
+  </ul>
+  <div class="num">6</div>
+</section>
+
+<!-- ============ 7. CHAPITRE 3 ============ -->
+<section class="page">
+  <h1><span class="n">3.</span> Générer et ajuster le planning</h1>
+  <figure><img src="img/janvier-cartes.jpg" alt="Janvier 2027 : boutons et cartes"><figcaption>Janvier 2027 : les boutons du mois et une carte par salarié.</figcaption></figure>
+  <h2>Lire une carte de salarié</h2>
+  <ul>
+    <li><b>116 h sur 117 h à faire</b> : heures prévues au planning, puis heures à faire du mois (calcul en 4.4).</li>
+    <li>Badge « <b>Congés restants : 20</b> » : solde de congés de l’année (4.6).</li>
+    <li>Badge « <b>−1h</b> » : heures sup. <b>du mois</b> (en vert-bleu si positif, en orangé si négatif).</li>
+    <li>Ligne « <b>Heures sup. : −1h ce mois · cumul −1h</b> » : le mois, puis le compteur cumulé (4.5).</li>
+    <li>Pour une personne arrivée en cours de mois, une ligne « <b>Pris(e) en compte le …</b> » rappelle le prorata (4.8). <span class="new">nouveau</span></li>
+    <li>Liens <b>Fiche d’heures</b> et <b>Planning individuel</b> (chapitre 7).</li>
+  </ul>
+  <h2>Lire le calendrier</h2>
+  <figure><img style="width:88%" src="img/janvier-calendrier.jpg" alt="Calendrier de janvier 2027"><figcaption>Chaque personne a sa couleur. À droite, les heures de la semaine de chaque salarié.</figcaption></figure>
+  <ul>
+    <li>Les jours du <b>mois voisin</b> (ici du 28 au 31 décembre) sont grisés : affichés pour information, non modifiables.</li>
+    <li><b>Férié · Jour de l’an</b>, <b>Congé · Léa</b> (bande hachurée), <b>Indispo · Hugo : Élevage 9h–13h</b> (cadre pointillé), <b>Fermé : Magasin</b> (cadre pointillé gris, page 6).</li>
+    <li>Un créneau <b>bordé de rouge</b> manque de personne ; « jamais vide » en rouge indique un créneau qui ne doit jamais rester vide, avec la raison.</li>
+  </ul>
+  <div class="num">7</div>
+</section>
+
+<!-- ============ 8. Génération ============ -->
+<section class="page">
+  <h2 style="margin-top:0">Ce que respecte la génération, dans l’ordre</h2>
+  <table>
+    <tr><th style="width:13%">Niveau</th><th>Règle</th></tr>
+    <tr><td class="k">Toujours</td><td>Seulement les créneaux et jours cochés dans Équipe · jamais deux créneaux en même temps · jamais un jour de congé ni un créneau indisponible · jamais avant la date de prise en compte · les jours de repos de la semaine · <b>10 h au plus par jour</b> · le gérant jamais seul là où c’est demandé · une activité jamais ouverte plus de jours d’affilée que sa limite (Réglages → Activités). <span class="new">nouveau</span></td></tr>
+    <tr><td class="k">1</td><td>Les créneaux « Ne jamais laisser vide », puis tous les créneaux indispensables (« Au moins »).</td></tr>
+    <tr><td class="k">2</td><td>Les règles de répartition cochées, dans l’ordre choisi dans Réglages.</td></tr>
+    <tr><td class="k">3</td><td>Les <b>heures à faire</b> de chacun, au plus près. Une heure qui manque compte double d’une heure en trop : à choisir, l’outil préfère dépasser un peu que creuser les heures dues.</td></tr>
+  </table>
+  <p>Chaque niveau passe <b>avant tous les suivants</b> : l’outil ne sacrifie jamais une règle « Toujours » pour gagner des heures. Quand les heures ne peuvent pas être atteintes, l’écart s’affiche sur la carte et dans « Points à vérifier ».</p>
+  <p>L’outil essaie de nombreuses combinaisons (environ 2 secondes) et garde la meilleure. <b>Deux générations peuvent donner deux plannings différents</b>, de qualité équivalente.</p>
+  <h2>Les boutons du mois</h2>
+  <table>
+    <tr><th style="width:24%">Bouton</th><th>Effet</th></tr>
+    <tr><td>Générer / Re-générer</td><td>Produit un brouillon. Les jours passés ne bougent jamais. Rien n’est enregistré avant « Enregistrer ».</td></tr>
+    <tr><td>Modifier</td><td>Ouvre le planning en brouillon : chaque place devient une liste où choisir la personne. Un jour changé à la main devient « <b>gardé</b> » : une re-génération garde ses personnes (ses places vides peuvent être complétées). Un clic sur « gardé » libère le jour ; « Tout recalculer » recalcule aussi les jours gardés.</td></tr>
+    <tr><td>Enregistrer</td><td>Publie le brouillon. S’il enfreint une règle absolue (repos, 10 h par jour, jours d’ouverture d’affilée…), une confirmation est demandée.</td></tr>
+    <tr><td>Congés / Indisponible</td><td>Voir chapitre 5.</td></tr>
+    <tr><td>Valider le mois</td><td>Voir chapitre 6.</td></tr>
+  </table>
+  <h2>Points à vérifier</h2>
+  <figure><img src="img/points-a-verifier.jpg" alt="Points à vérifier"><figcaption>Sous le calendrier : tout ce qui n’est pas atteint, en mots simples, avec le détail du calcul.</figcaption></figure>
+  <div class="num">8</div>
+</section>
+
+<!-- ============ 9. CHAPITRE 4 (1) ============ -->
+<section class="page">
+  <h1><span class="n">4.</span> Les calculs, pas à pas</h1>
+  <p class="lead">Chaque calcul ci-dessous peut se refaire à la calculatrice. Les chiffres viennent du mois de janvier 2027 de l’exemple.</p>
+  <h2>4.1 Heures prévues</h2>
+  <div class="formula">heures prévues = somme des durées des créneaux où la personne est placée</div>
+  <p>Les heures sont additionnées telles quelles : un créneau de 4 h compte 4 h. Il n’y a ni pause déduite ni majoration : l’outil planifie, il ne fait pas la paie.</p>
+  <div class="box ex"><b class="t">Exemple — Léa, semaine du 4 au 10 janvier</b>Lun. 4, mar. 5 et jeu. 7 : élevage 9h–13h (4 h) + magasin 14h30–18h30 (4 h) = 8 h chacun. Sam. 9 et dim. 10 : élevage seul, 4 h chacun. Mer. 6 et ven. 8 : repos.<br>Total : 3 × 8 + 2 × 4 = <b>32 h</b>, le chiffre affiché à droite du calendrier pour cette semaine.</div>
+  <h2>4.2 Valeur d’un jour de congé</h2>
+  <p>Un jour de congé ne vaut pas les heures de la journée qu’il remplace : il vaut une journée moyenne du contrat.</p>
+  <div class="formula">heures par semaine = heures du contrat par mois × 12 ÷ 52
+jours travaillés   = 7 − jours de repos par semaine
+valeur d’un jour   = heures par semaine ÷ jours travaillés, arrondie à l’heure</div>
+  <table>
+    <tr><th>Salarié</th><th>Contrat</th><th>Heures / semaine</th><th>Jours travaillés</th><th>Valeur exacte</th><th>Valeur retenue</th></tr>
+    <tr><td class="k">Léa</td><td>152 h</td><td>152 × 12 ÷ 52 = 35,08 h</td><td>7 − 2 = 5</td><td>7,02 h</td><td><b>7 h</b></td></tr>
+    <tr><td class="k">Hugo</td><td>90 h</td><td>90 × 12 ÷ 52 = 20,77 h</td><td>5</td><td>4,15 h</td><td><b>4 h</b></td></tr>
+  </table>
+  <div class="box warn"><b class="t">Attention</b>Si Léa avait travaillé 8 h ce jour-là (matin + magasin), poser un congé retire 8 h de ses heures prévues mais seulement 7 h de ses heures à faire : il lui manque alors 1 h. C’est voulu : la valeur d’un jour de congé est la même chaque jour, quelle que soit la longueur de la journée.</div>
+  <h2>4.3 Quels jours de congé sont décomptés</h2>
+  <ul>
+    <li><b>Un dimanche ou un jour férié</b> : le congé reste affiché, mais il n’est jamais décompté (ni du solde de congés, ni des heures à faire).</li>
+    <li><b>Au plus 7 − jours de repos par semaine</b> : une semaine entière de congé (lundi → dimanche) avec 2 jours de repos compte 5 jours, pas 7.</li>
+    <li>Une semaine à cheval sur deux mois est comptée en entier, chaque mois déduisant ses propres jours (voir 4.7).</li>
+  </ul>
+  <div class="num">9</div>
+</section>
+
+<!-- ============ 10. CHAPITRE 4 (2) ============ -->
+<section class="page">
+  <div class="box ex"><b class="t">Exemple — les congés de Léa en janvier</b>Léa a 6 jours de congé : le ven. 1er janvier et du lun. 18 au ven. 22 janvier.<br>Le 1er janvier est férié : non décompté. Du 18 au 22 : 5 jours, dans la limite de 5 par semaine : décomptés.<br>Heures de congé du mois : 5 × 7 h = <b>35 h</b>. Jours posés pour le solde : <b>5 j</b>.</div>
+  <h2>4.4 Heures à faire du mois</h2>
+  <div class="formula">heures à faire = contrat du mois − heures de congé − compteur d’heures sup. des mois validés</div>
+  <p>Le <b>contrat du mois</b> est le nombre d’heures de la fiche, sauf le mois d’arrivée d’une personne, où il est proratisé (4.8). Le compteur (4.5) est <b>négatif</b> quand le salarié doit des heures : elles s’ajoutent aux heures à faire. Il est <b>positif</b> quand on lui doit des heures : elles se retirent. C’est ainsi que le compteur est ramené vers zéro, mois après mois.</p>
+  <table>
+    <tr><th>Janvier 2027</th><th>Contrat</th><th>Congés</th><th>Compteur avant janvier</th><th>Heures à faire</th></tr>
+    <tr><td class="k">Léa</td><td>152 h</td><td>− 35 h</td><td>0 h</td><td><b>117 h</b></td></tr>
+    <tr><td class="k">Hugo</td><td>90 h</td><td>0 h</td><td>−2 h (dues) → + 2 h</td><td><b>92 h</b></td></tr>
+  </table>
+  <p>Une indisponibilité (rendez-vous médical…) ne change rien aux heures à faire : seules les heures de congé sont déduites.</p>
+  <h2>4.5 Heures sup. du mois et compteur</h2>
+  <div class="formula">écart du mois (badge) = heures prévues − (contrat − congés)
+cumul (compteur)     = compteur des mois validés + écart du mois</div>
+  <p>L’écart du mois se calcule <b>sans le compteur</b> : il dit combien d’heures ce mois-ci a apporté ou retiré. Le cumul dit où en est le salarié au total.</p>
+  <table>
+    <tr><th>Hugo</th><th>Prévues</th><th>Contrat − congés</th><th>Écart du mois</th><th>Cumul</th><th>État</th></tr>
+    <tr><td>Décembre 2026</td><td>88 h</td><td>90 h</td><td>−2 h</td><td>−2 h</td><td>validé</td></tr>
+    <tr><td>Janvier 2027</td><td>88 h</td><td>90 h</td><td>−2 h</td><td>−4 h</td><td>en cours</td></tr>
+  </table>
+  <div class="box ex"><b class="t">Exemple — pourquoi Hugo ne rattrape pas ses 2 h en janvier</b>Pour ramener son compteur à 0, Hugo aurait dû faire 92 h. Mais il n’a que le créneau du matin (4 h) et doit garder 2 jours de repos par semaine. En janvier, il peut travailler au plus 22 jours (4 semaines pleines de 5 jours, plus 2 jours dans la semaine du 1er au 3 janvier) : 22 × 4 h = 88 h. La génération a atteint ce maximum ; les 4 h restent dans le compteur et seront de nouveau demandées en février.</div>
+  <div class="box warn"><b class="t">Attention</b>Le compteur ne revient jamais à zéro tout seul : il ne baisse que si les heures dues sont réellement placées au planning. Il ne change qu’à la validation du mois (chapitre 6).</div>
+  <div class="num">10</div>
+</section>
+
+<!-- ============ 11. CHAPITRE 4 (3) ============ -->
+<section class="page">
+  <h2 style="margin-top:0">4.6 Solde de congés</h2>
+  <div class="formula">solde restant = solde au 1er juin − jours de congé décomptés depuis le 1er juin</div>
+  <p>L’année de congés va du <b>1er juin au 31 mai</b>. Les jours décomptés suivent les règles de 4.3 (ni dimanche, ni férié, au plus 7 − repos par semaine). Un solde dépassé s’affiche en orangé mais n’empêche pas de poser le congé. Le solde au 1er juin n’est jamais proratisé par l’outil : il se saisit à la main sur la fiche.</p>
+  <div class="box ex"><b class="t">Exemple — Léa</b>Solde au 1er juin 2026 : 25 j. Jours décomptés en janvier : 5 j. Solde restant : 25 − 5 = <b>20 j</b>, le chiffre du badge « Congés restants : 20 ».</div>
+  <h2>4.7 Semaines à cheval sur deux mois</h2>
+  <p>Une semaine va toujours du lundi au dimanche. Quand elle déborde sur le mois voisin, l’outil tient compte de l’autre partie :</p>
+  <ul>
+    <li><b>Repos</b> : si le mois voisin est planifié, les jours de repos déjà pris dans ce mois-là (jours sans créneau, ou de congé) sont déduits des jours de repos à placer.</li>
+    <li><b>Congés</b> : comptés sur la semaine entière (au plus 7 − repos), chaque mois déduisant les siens.</li>
+    <li>Si le mois voisin n’est <b>pas encore planifié</b>, la semaine est estimée au prorata des jours, et un bandeau le signale. Un congé déjà posé l’autre mois compte tout de même comme repos. Re-générez le mois une fois le voisin planifié.</li>
+    <li><b>Le message « Points à vérifier » compte les repos de la semaine entière</b>, mois voisin compris. <span class="new">nouveau</span></li>
+  </ul>
+  <div class="box ex"><b class="t">Exemple — Hugo, semaine du lun. 28 décembre au dim. 3 janvier</b>En décembre, Hugo travaille le 28, le 30 et le 31 et se repose le 29 : 1 jour de repos déjà pris. Il lui reste 2 − 1 = <b>1 jour de repos</b> à placer du 1er au 3 janvier ; il peut donc travailler 2 de ces 3 jours.<br>S’il était placé les trois jours à la main, « Points à vérifier » dirait : « Semaine du lun. 28 déc. au dim. 3 janv. : Hugo Lefèvre n’a que 1 jour de repos sur la semaine (2 au minimum), dont 1 en décembre 2026 : il en manque 1 en janvier 2027 ». Le repos du 29 décembre est bien compté.</div>
+  <p class="small">Pour étaler les heures, chaque semaine a aussi un repère (heures du contrat réparties sur les jours du mois). Ce n’est pas un objectif : seul le total du mois compte.</p>
+  <div class="num">11</div>
+</section>
+
+<!-- ============ 12. CHAPITRE 4 (4) : nouveautés ============ -->
+<section class="page">
+  <h2 style="margin-top:0">4.8 Arrivée en cours de mois <span class="new">nouveau</span></h2>
+  <p>La date « Prise en compte à partir du », sur la fiche (Équipe), sert à une personne qui arrive en cours de mois. <b>Seules les heures sont proratisées</b>, en jours calendaires :</p>
+  <div class="formula">contrat du mois = heures par mois × jours du mois à partir de la date ÷ jours du mois, arrondi à l’heure</div>
+  <ul>
+    <li><b>Avant la date</b> : la personne n’est jamais placée. Les mois entièrement antérieurs n’ont ni carte ni heures. Le mois suivant, le contrat est entier.</li>
+    <li><b>Repos de la semaine d’arrivée</b> : les jours d’avant l’arrivée comptent comme jours de repos. Les jours de repos par semaine et les dimanches de repos restent ceux de la fiche, jamais proratisés.</li>
+    <li><b>Dimanches de repos</b> : pris parmi les dimanches à partir de l’arrivée.</li>
+    <li><b>Solde de congés</b> : à saisir à la main sur la fiche, au prorata si besoin (4.6).</li>
+  </ul>
+  <div class="box ex"><b class="t">Exemple — une salariée qui arriverait le jeudi 14 janvier 2027, à 152 h par mois</b>Du 14 au 31 janvier : 18 jours sur 31. Contrat de janvier : 152 × 18 ÷ 31 = 88,26 h, soit <b>88 h</b>.<br>Semaine du 11 au 17 janvier : lundi, mardi et mercredi, avant son arrivée, tiennent lieu de ses 2 jours de repos ; elle peut travailler du jeudi 14 au dimanche 17.<br>Dimanches de repos : 2, comme sur sa fiche, parmi les dimanches 17, 24 et 31 janvier.<br>Sa carte et sa fiche d’heures indiquent « 152 h × 18/31 jours » ; les jours d’avant portent « Pas encore pris(e) en compte ».</div>
+  <h2>4.9 Activité ouverte au plus N jours d’affilée <span class="new">nouveau</span></h2>
+  <p>Une activité est <b>ouverte</b> un jour où au moins une personne est placée sur l’un de ses créneaux. Elle est <b>fermée</b> un jour sans personne, ou un jour où elle n’a pas de créneau (jour non coché, jour férié si elle est « fermée les jours fériés »).</p>
+  <ul>
+    <li>La génération ne laisse jamais une activité ouverte plus de N jours de suite. Elle compte aussi les derniers jours du mois précédent et les premiers du mois suivant, s’ils sont planifiés.</li>
+    <li>Un jour de fermeture <b>voulu</b> (sans lui, la série dépasserait N) porte « Fermé : … » et n’est pas signalé comme créneau vide, même coché « Ne jamais laisser vide ».</li>
+    <li>Une série trop longue faite à la main est signalée dans « Points à vérifier », et l’enregistrement demande une confirmation.</li>
+  </ul>
+  <div class="box ex"><b class="t">Exemple — si le magasin ouvrait tous les jours, « au plus 5 jours d’affilée »</b>Le ven. 1er janvier est férié et le magasin y est fermé : la série repart de zéro. Il peut ouvrir du sam. 2 au mer. 6 (5 jours), puis ferme le jeu. 7, et ainsi de suite. Au magasin de la Ferme des Tilleuls, fermé le mercredi et le dimanche, il n’ouvre jamais plus de 3 jours de suite : une limite de 5 ne changerait rien.</div>
+  <div class="num">12</div>
+</section>
+
+<!-- ============ 13. CHAPITRE 5 ============ -->
+<section class="page">
+  <h1><span class="n">5.</span> Au quotidien : congés et indisponibilités</h1>
+  <h2>Poser un congé</h2>
+  <figure><img src="img/conges.jpg" alt="Saisie des congés"><figcaption>Bouton « Congés » : choisir la personne, puis cliquer sur les jours. Le solde de l’année s’affiche à chaque clic.</figcaption></figure>
+  <ul>
+    <li>Chaque clic pose ou retire un congé sur la journée entière, et il est enregistré aussitôt. « Terminer » rend la main.</li>
+    <li>Si la personne était déjà placée ce jour-là, elle est <b>retirée de ses créneaux de ce jour</b>. Le reste du planning ne bouge pas : inutile de re-générer.</li>
+    <li>Ses heures à faire baissent de la valeur d’un jour de congé (4.2), sauf un dimanche ou un jour férié (4.3).</li>
+    <li>Une place indispensable laissée vide s’affiche en rouge : choisissez qui la reprend avec « Modifier ».</li>
+  </ul>
+  <h2>Marquer une indisponibilité (hors congés)</h2>
+  <figure><img src="img/indisponible.jpg" alt="Saisie des indisponibilités"><figcaption>Bouton « Indisponible » : chaque jour affiche les créneaux prévus de la personne. Hugo est indisponible le mardi 12 janvier au matin (créneau barré).</figcaption></figure>
+  <ul>
+    <li>Pour un rendez-vous médical, par exemple. L’indisponibilité porte sur un <b>créneau</b>, pas sur la journée : les autres créneaux du jour restent possibles.</li>
+    <li>Si la personne était placée sur ce créneau, elle en est retirée aussitôt. <b>Vous choisissez vous-même le remplaçant</b> avec « Modifier » ; la personne indisponible n’est pas proposée.</li>
+    <li><b>Rien n’est décompté</b> : ni congé, ni heures à faire. Les heures se rattrapent sur d’autres jours.</li>
+    <li>Poser ensuite un congé le même jour remplace l’indisponibilité : le congé est alors décompté normalement.</li>
+  </ul>
+  <div class="num">13</div>
+</section>
+
+<!-- ============ 14. Relais et CHAPITRE 6 ============ -->
+<section class="page">
+  <h2 style="margin-top:0">Le relais du gérant</h2>
+  <p>Un jour où le gérant est en congé (ou indisponible sur un créneau), ses créneaux « Ne jamais laisser vide » peuvent être tenus par <b>n’importe quel salarié</b> : dans « Modifier », tous les salariés y sont proposés, avec la mention « (relais gérant) », même si le créneau n’est pas coché sur leur fiche. La génération, elle, ne les y place pas : elle ne suit que les créneaux cochés dans Équipe.</p>
+  <h1 style="margin-top:12pt"><span class="n">6.</span> Fin de mois : valider et suivre les heures sup.</h1>
+  <h2>Valider le mois</h2>
+  <ul>
+    <li>Le bouton « <b>Valider le mois</b> » (cadenas, à côté du choix du mois) arrête le mois : son planning et ses congés ne peuvent plus être modifiés.</li>
+    <li>Avant de valider, l’outil affiche l’écart de chaque salarié, par exemple « Hugo Lefèvre : 88 h prévues pour 90 h (contrat moins congés) → écart −2 h (heures dues) ».</li>
+    <li>Cet écart est <b>noté</b> et s’ajoute au compteur d’heures sup. ; les heures à faire du mois suivant en tiennent compte (4.4).</li>
+    <li>Le cadenas fermé déverrouille le mois : son écart sort du compteur jusqu’à une nouvelle validation.</li>
+  </ul>
+  <h2>Historique des heures sup. (Équipe)</h2>
+  <figure><img src="img/fiche-hugo.jpg" alt="Fiche de Hugo et historique des heures sup."><figcaption>Fiche de Hugo → « Historique des heures sup. » : l’écart de chaque mois et le cumul. Le champ « Prise en compte à partir du » est vide : Hugo est là depuis toujours.</figcaption></figure>
+  <ul>
+    <li>▲ heures en plus, ▼ heures en moins, mois par mois.</li>
+    <li>Seuls les <b>mois validés</b> entrent dans le cumul. Le mois en cours (celui qui suit le dernier mois validé) est affiché « provisoire » ; les mois planifiés plus loin à l’avance n’apparaissent pas.</li>
+  </ul>
+  <div class="num">14</div>
+</section>
+
+<!-- ============ 15. CHAPITRE 7 ============ -->
+<section class="page">
+  <h1><span class="n">7.</span> Imprimer et envoyer</h1>
+  <h2>La fiche d’heures</h2>
+  <figure><img src="img/fiche-heures-lea.jpg" alt="Fiche d’heures de Léa"><figcaption>Fiche d’heures de Léa (extrait) : en-tête de synthèse, puis la semaine de congé du 18 au 24 janvier.</figcaption></figure>
+  <ul>
+    <li>Lien « Fiche d’heures » sur la carte du salarié : une page A4 à faire signer.</li>
+    <li>En tête : heures prévues, heures à faire avec leur détail (prorata compris le mois d’arrivée), écart, heures par activité, solde de congés.</li>
+    <li>Puis chaque jour du mois, ses créneaux et ses heures, le total de chaque semaine, les congés (décomptés ou non, et pourquoi), et deux cadres de signature.</li>
+  </ul>
+  <h2>Planning individuel et planning global</h2>
+  <ul>
+    <li><b>Planning individuel</b> (lien sur la carte) : le calendrier filtré sur une personne, et sur son activité. À imprimer ou à envoyer.</li>
+    <li><b>Imprimer le planning global</b> : le calendrier de toute l’équipe, en A4 paysage.</li>
+  </ul>
+  <h2>Envoyer par Gmail</h2>
+  <ol class="steps">
+    <li><span>1</span>Le PDF du planning affiché est <b>téléchargé</b> dans le dossier Téléchargements.</li>
+    <li><span>2</span>Gmail s’ouvre dans un nouvel onglet, avec le destinataire (adresses saisies dans Équipe), l’objet et le message déjà remplis.</li>
+    <li><span>3</span>Il reste à <b>glisser le PDF</b> dans le message : Gmail ne permet pas à une page de joindre un fichier elle-même.</li>
+  </ol>
+  <div class="num">15</div>
+</section>
+
+<!-- ============ 16. CHAPITRE 8 ============ -->
+<section class="page">
+  <h1><span class="n">8.</span> Vérifier un calcul soi-même</h1>
+  <p class="lead">Fiche à suivre avec la fiche d’heures du salarié sous les yeux. Exemple : Léa, janvier 2027.</p>
+  <table>
+    <tr><th style="width:5%">#</th><th style="width:30%">À vérifier</th><th>Comment</th><th style="width:22%">Léa, janvier</th></tr>
+    <tr><td>1</td><td>Heures prévues</td><td>Additionner les totaux de chaque semaine de la fiche d’heures.</td><td>12 + 32 + 32 + 12 + 28 = <b>116 h</b></td></tr>
+    <tr><td>2</td><td>Contrat du mois</td><td>Heures par mois de la fiche ; le mois d’arrivée : × jours à partir de l’arrivée ÷ jours du mois (4.8).</td><td><b>152 h</b> (pas d’arrivée)</td></tr>
+    <tr><td>3</td><td>Valeur d’un jour de congé</td><td>Contrat × 12 ÷ 52 ÷ (7 − repos), arrondi à l’heure.</td><td>152 × 12 ÷ 52 ÷ 5 = 7,02 → <b>7 h</b></td></tr>
+    <tr><td>4</td><td>Jours de congé décomptés</td><td>Retirer dimanches et fériés ; au plus 7 − repos par semaine.</td><td>6 posés − 1 férié = <b>5 j</b></td></tr>
+    <tr><td>5</td><td>Heures de congé</td><td>Jours décomptés × valeur d’un jour.</td><td>5 × 7 = <b>35 h</b></td></tr>
+    <tr><td>6</td><td>Compteur avant le mois</td><td>Somme des écarts des mois validés (Équipe → Historique).</td><td><b>0 h</b> (décembre : 0 h)</td></tr>
+    <tr><td>7</td><td>Heures à faire</td><td>Contrat du mois − congés − compteur.</td><td>152 − 35 − 0 = <b>117 h</b></td></tr>
+    <tr><td>8</td><td>Écart du mois (badge)</td><td>Prévues − (contrat du mois − congés).</td><td>116 − 117 = <b>−1 h</b></td></tr>
+    <tr><td>9</td><td>Cumul</td><td>Compteur + écart du mois.</td><td>0 − 1 = <b>−1 h</b></td></tr>
+    <tr><td>10</td><td>Solde de congés</td><td>Solde au 1er juin − jours décomptés depuis juin.</td><td>25 − 5 = <b>20 j</b></td></tr>
+  </table>
+  <div class="box note"><b class="t">Si un chiffre ne correspond pas</b>Vérifiez d’abord : un jour férié saisi dans Réglages (congé non décompté) ; un mois précédent non validé (son écart n’est pas dans le compteur) ; une date de prise en compte sur la fiche (contrat du mois proratisé) ; une fiche Équipe modifiée sans « Enregistrer ». Le journal <b>planning-elevage.log</b> retrace chaque modification avec sa date.</div>
+  <div class="num">16</div>
+</section>
+
+<!-- ============ 17. CHAPITRE 9 ============ -->
+<section class="page faq">
+  <h1><span class="n">9.</span> Questions fréquentes</h1>
+  <b class="q">Je re-génère dix fois et il manque toujours des heures. Est-ce un bug ?</b>
+  <p>Le plus souvent, non : c’est un <b>plafond</b> imposé par les réglages. Comptez ce qu’une personne peut faire au mieux : jours de travail possibles (7 − repos par semaine) × heures d’une journée (créneaux cochés ce jour-là). Un mois de 28 jours n’a que 4 semaines ; une journée sans magasin ne fait que 4 h ; les dimanches à couvrir réduisent aussi les grandes journées. Pour lever le plafond, il faut changer un réglage (cocher un créneau ou un jour de plus dans Équipe, par exemple).</p>
+  <b class="q">J’ai posé un congé et les heures à faire n’ont pas bougé.</b>
+  <p>Le jour est un dimanche ou un jour férié saisi dans Réglages : le congé est affiché mais jamais décompté (4.3). Ou la semaine a déjà atteint 7 − repos jours décomptés.</p>
+  <b class="q">Après un congé, il manque 1 h alors que tout était complet.</b>
+  <p>La journée retirée faisait 8 h, mais un jour de congé vaut 7 h (4.2) : 1 h reste à placer ailleurs.</p>
+  <b class="q">Le badge de la carte et l’historique ne donnent pas le même chiffre.</b>
+  <p>Le badge donne l’écart <b>du mois</b> ; l’historique et la ligne « cumul » donnent le <b>total</b> depuis le premier mois validé (4.5).</p>
+  <b class="q">Les heures à faire dépassent le contrat.</b>
+  <p>Le salarié doit des heures des mois précédents (compteur négatif) : elles sont ajoutées pour être rattrapées (4.4). Inversement, des heures à rendre les font baisser.</p>
+  <b class="q">Une personne n’est jamais placée tel jour, ou sur tel créneau.</b>
+  <p>Le créneau ou le jour n’est pas coché sur sa fiche (Équipe → Peut travailler), ou elle est en congé ou indisponible ce jour-là, ou le jour précède sa date de prise en compte. La génération ne passe jamais outre.</p>
+  <b class="q">Un créneau est rouge avec « jamais vide ».</b>
+  <p>Personne n’a pu y être placé ; la raison est écrite dans la case (aucun salarié n’a ce créneau coché, salariés au repos ou absents…). Si le gérant est absent, placez un salarié en relais avec « Modifier » (chapitre 5).</p>
+  <b class="q">Une journée dépasse 10 h.</b>
+  <p>La génération ne le fait jamais ; cela ne peut venir que d’un changement à la main. La journée est signalée en rouge, et l’enregistrement demande une confirmation.</p>
+  <b class="q">Comment garder une copie de sécurité ?</b>
+  <p>Réglages → Sauvegarde : « Télécharger une sauvegarde des données ». Le fichier téléchargé contient tout (équipe, créneaux, plannings).</p>
+  <div class="num">17</div>
+</section>
+
+<!-- ============ 18. CHAPITRE 9 (suite) ============ -->
+<section class="page faq">
+  <h2 style="margin-top:0">Questions fréquentes (suite) <span class="new">nouveau</span></h2>
+  <b class="q">Le magasin n’apparaît pas un jour férié.</b>
+  <p>Il est réglé « Fermé les jours fériés » (Réglages → Activités) : ses créneaux n’existent pas ces jours-là, et la case porte « Fermé : Magasin ». Décochez la case pour qu’il soit de nouveau à tenir. Attention : cocher la case après la génération retire aussi ces créneaux des plannings déjà enregistrés ; les heures qui y étaient prévues ne comptent plus.</p>
+  <b class="q">Une activité est fermée un jour où des salariés étaient disponibles.</b>
+  <p>Elle a une limite « Ouvert au plus … jours d’affilée » (4.9). La génération a fermé ce jour-là pour ne pas dépasser la limite, jours du mois voisin compris. Pour ouvrir un autre jour, placez quelqu’un à la main avec « Modifier » et laissez vide le jour de votre choix.</p>
+  <b class="q">« Points à vérifier » signale un repos manquant sur une semaine à cheval sur deux mois.</b>
+  <p>Le message compte les repos de la semaine entière, y compris les jours de l’autre mois (4.7) : « n’a que 1 jour de repos sur la semaine (2 au minimum), dont 1 en décembre ». Il manque bien un repos dans le mois affiché. Si l’autre mois n’est pas encore planifié, le message le dit : planifiez-le, puis re-générez.</p>
+  <b class="q">Une nouvelle personne a moins d’heures à faire que son contrat.</b>
+  <p>Sa fiche a une date de prise en compte : le mois de son arrivée, ses heures sont proratisées (4.8). Le mois suivant, elle retrouve son contrat entier. Ses repos et ses dimanches de repos ne sont pas proratisés, et son solde de congés se saisit à la main.</p>
+  <b class="q">J’installe la nouvelle version de la page : vais-je perdre mes données ?</b>
+  <p>Non. Remplacez seulement <b>planning-elevage.html</b> dans le dossier. Le fichier de données est repris tel quel : sans réglage d’activité ni date de prise en compte, les calculs et les plannings déjà générés ne changent pas. Par précaution, téléchargez d’abord une sauvegarde (Réglages → Sauvegarde).</p>
+  <div class="num">18</div>
+</section>
+
+</body>
+</html>

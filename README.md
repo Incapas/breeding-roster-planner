@@ -130,18 +130,31 @@ Toutes les règles de calcul sont dans le module `Core` de `planning-elevage.htm
 | Saison | Été du dernier dimanche de mars (inclus) au dernier dimanche d'octobre (exclu), ou entre deux dates fixes au choix (Réglages) | `isSummer()` |
 | Gérant | Personne cochée « Gérant » : sa présence est notée, **aucune heure n'est comptée**, il n'a ni objectif d'heures, ni repos imposé, ni congés déduits | `manager` dans les données |
 | Activité | Texte libre saisi pour chaque créneau (par exemple « Élevage », « Magasin »). Un créneau n'a pas de nom : il est désigné par son activité et ses horaires d'hiver, « Élevage 9h–13h » (`shiftLabel()`). Les créneaux de même activité, sans tenir compte des majuscules, sont additionnés ensemble | `activitiesOf()` |
-| Jours fériés | Saisis à la main dans Réglages : affichés au planning ; un congé posé ce jour-là n'est pas décompté | `holidayOf()`, `leaveCounts()` |
+| Jours fériés | Saisis à la main dans Réglages : affichés au planning ; un congé posé ce jour-là n'est pas décompté ; une activité « fermée les jours fériés » n'a pas de créneau ce jour-là | `holidayOf()`, `leaveCounts()`, `closedOnHoliday()` |
+| Réglages d'une activité | Réglages → Activités : « Fermé les jours fériés » (case à cocher) et « Ouvert au plus N jours d'affilée » (vide = sans limite). Voir 2.4 | `normalizeActivities()`, `runLimits()` |
+| Date de prise en compte | Facultative, sur la fiche de chaque personne (Équipe). Avant cette date, la personne n'est jamais placée et rien ne lui est demandé ; le mois de son arrivée, **seules ses heures** sont proratisées (voir 2.2) | `started()`, `contractOf()` |
 
 ### 2.2 Heures du mois d'un salarié
 
 ```
 heures prévues   = somme des durées des créneaux où la personne est placée dans le mois
 heures de congé  = jours de congé déduits × valeur d'un jour de congé            (voir 2.3)
-heures à faire   = heures du contrat − heures de congé − compteur d'heures sup.  (au moins 0, voir 2.5)
+heures à faire   = heures du contrat du mois − heures de congé − compteur d'heures sup.  (au moins 0, voir 2.5)
 écart            = heures à faire − heures prévues
 ```
 
 Fonction : `targetOf()`, utilisée à la fois par la génération (`propose()`) et par l'analyse (`analyze()`).
+
+**Heures du contrat du mois** (`contractOf()`) : les heures par mois de la fiche, sauf le mois où la personne arrive (date de prise en compte), proratisées en jours calendaires :
+
+```
+heures du contrat du mois = heures par mois × jours du mois à partir de la date de prise en compte ÷ jours du mois,
+                            arrondi à l'heure
+```
+
+Exemple : 151 h par mois, prise en compte le 16 janvier 2027 (16 jours sur 31) : 151 × 16 ÷ 31 = 77,94 h, soit **78 h**. Les mois précédents valent 0 h (la personne n'a ni carte ni colonne d'heures au planning), les mois suivants le contrat entier. La carte et la fiche d'heures indiquent le calcul ; les jours d'avant portent « Pas encore pris(e) en compte ».
+
+**Seules les heures sont proratisées.** Les jours de repos par semaine et les dimanches de repos restent ceux de la fiche ; le solde de congés se saisit à la main (« Congés au 1er juin »), au prorata si besoin. La semaine de l'arrivée, les jours d'avant comptent comme jours de repos : arrivée un jeudi avec 2 jours de repos par semaine, lundi, mardi et mercredi en tiennent lieu, et la personne peut travailler du jeudi au dimanche. Les dimanches de repos se prennent parmi les dimanches à partir de l'arrivée (2 demandés, 3 dimanches possibles pour une arrivée le 16 janvier 2027). La règle « 2 jours de repos d'affilée » ne regarde que les jours à partir de l'arrivée.
 
 - **Les congés sont déduits des heures à faire ; ils ne s'ajoutent pas aux heures travaillées.** Les heures prévues ne contiennent donc que des heures réellement planifiées sur des créneaux.
 - Les heures à faire tiennent compte du compteur d'heures sup. des mois validés : les heures dues s'y ajoutent, les heures à rendre s'en retirent (voir 2.5).
@@ -190,11 +203,13 @@ Une semaine entière de congé avec 2 jours de repos compte donc 5 jours (jours 
 | Règle | Calcul | Fonction |
 |---|---|---|
 | Repos hebdomadaire | Jours sans aucun créneau dans la semaine ≥ jours de repos du contrat (2 par défaut) | `weekRules()`, `cost()` |
-| Semaine à cheval sur deux mois : repos | Si le planning du mois voisin est enregistré (généré ou saisi) : repos demandé − jours de repos déjà prévus dans ce mois-là pour cette semaine. Sinon : repos × jours de la semaine dans le mois ÷ 7, arrondi, et l'écran affiche un avertissement sur ces semaines | `weekRules()` |
+| Semaine à cheval sur deux mois : repos | Si le planning du mois voisin est enregistré (généré ou saisi) : repos demandé − jours de repos déjà prévus dans ce mois-là pour cette semaine (un jour sans créneau ou de congé compte comme repos). Sinon : repos × jours de la semaine dans le mois ÷ 7, arrondi, et au plus repos demandé − jours de congé déjà posés l'autre mois cette semaine ; l'écran affiche un avertissement sur ces semaines. **L'alerte compte les repos de la semaine entière** : « Salarié1 n'a que 1 jour de repos sur la semaine (2 au minimum), dont 1 en août 2026 : il en manque 1 en septembre 2026 » (repos pris le lundi 31 août), et non plus « 0 jour de repos » | `weekRules()`, `analyze()` |
 | Semaine à cheval : heures | Repère d'heures de la semaine (sert à étaler les heures, l'objectif reste mensuel) : si le mois voisin est planifié, heures par semaine (contrat × 12 ÷ 52) − heures déjà prévues l'autre mois cette semaine − congés ; sinon prorata des jours | `weekRules()` |
 | Semaine à cheval : congés | Les jours de congé sont comptés sur la semaine entière, au plus 7 − jours de repos, dans l'ordre des jours : chaque mois déduit les siens, sans double décompte | `weekRules()` |
 | Dimanches espacés entre deux mois | Le dernier dimanche du mois précédent et le premier du mois suivant, s'ils sont planifiés, comptent pour « Dimanches de repos espacés » | `neighborSundays()`, `cost()`, `analyze()` |
-| Dimanches de repos (règle de répartition, voir 2.7) | Dimanches sans aucun créneau dans le mois ≥ dimanches de repos demandés (2 par défaut, au plus le nombre de dimanches du mois) | `analyze()`, `cost()` |
+| Dimanches de repos (règle de répartition, voir 2.7) | Dimanches sans aucun créneau dans le mois ≥ dimanches de repos demandés (2 par défaut, au plus le nombre de dimanches du mois, à partir de la date de prise en compte le mois d'arrivée) | `sundaysRequired()`, `analyze()`, `cost()` |
+| Activité fermée les jours fériés | Réglages → Activités, case cochée : un jour férié saisi dans Réglages, les créneaux de cette activité n'existent pas (ni à tenir, ni affichés) ; la case du jour porte « Fermé : Magasin ». Les autres activités restent à tenir | `monthSlots()`, `closedOnHoliday()` |
+| Activité ouverte au plus N jours d'affilée | Réglages → Activités. Une activité est **ouverte** un jour où au moins une personne est sur l'un de ses créneaux. La génération ne la laisse jamais ouverte plus de N jours de suite, jours du mois voisin planifié compris (fin du mois précédent, début du suivant) : elle choisit les jours de fermeture. Un jour de fermeture voulu (sans lui, la série dépasserait N) est affiché « Fermé : Magasin » et n'est pas signalé comme créneau vide, même coché « Ne jamais laisser vide ». Une série plus longue, faite à la main, est signalée dans « Points à vérifier » et demande confirmation à l'enregistrement | `runLimits()`, `edgeRuns()`, `cost()`, `analyze()` |
 | Durée d'une journée | Somme des créneaux d'un même jour pour un salarié : **10 h au plus**. C'est une constante du code (`MAX_DAY_HOURS`), pas un réglage. La génération ne la dépasse jamais (construction de départ et note : chaque heure au-delà coûte autant qu'un jour de repos manquant). Un dépassement fait à la main est signalé en rouge et demande confirmation à l'enregistrement. Le gérant n'est pas concerné | `propose()`, `cost()`, `analyze()` |
 | Créneau indisponible (hors congés) | Créneau marqué « Indisponible » pour une personne un jour donné (rendez-vous médical…) : elle n'y est jamais placée, même en re-générant ; ses autres créneaux du jour restent possibles. **Contrairement à un congé, rien n'est décompté** : ni solde de congés, ni heures à faire (la génération reporte les heures sur d'autres créneaux, dans le respect des repos et des 10 h par jour). Un gérant indisponible sur un créneau ouvre le relais sur ce créneau | `canWork()`, `isBlocked()`, `isAway()` |
 
@@ -236,6 +251,7 @@ Ce n'est pas un objectif : seul l'objectif mensuel (heures à faire) compte. Le 
 | Absolue | Le gérant n'est jamais seul le matin (il ne compte pas dans le minimum de ce créneau) |
 | Absolue | Personne n'est placé un jour de congé |
 | Absolue | Jours de repos par semaine |
+| Absolue | Activité ouverte au plus N jours d'affilée (Réglages → Activités) |
 | 1 | Les créneaux indispensables sont tenus (ceux dont « Au moins » vaut 1 ou plus) |
 | 2 et suivantes | Les **règles de répartition** cochées dans Réglages, dans l'ordre choisi par le gérant (voir ci-dessous) |
 | Dernière | Les heures à faire du mois sont atteintes, le plus près possible de 0 h d'écart, en plus ou en moins |
@@ -260,7 +276,8 @@ Chaque planning candidat reçoit une note (`cost()` dans `Core.propose()`). **Pl
 
 ```
 note = 10 000 000 000 000 × personne sur deux créneaux en même temps
-     +  1 000 000 000 000 × (gérant seul le matin + jours de repos hebdomadaire manquants)
+     +  1 000 000 000 000 × (gérant seul le matin + jours de repos hebdomadaire manquants
+                             + jours d'ouverture au-delà de N jours d'affilée pour une activité limitée)
      +    500 000 000 000 × créneaux « Ne jamais laisser vide » sans personne
      +    100 000 000 000 × heures de créneau indispensable sans personne
      + somme, pour chaque règle de répartition cochée, de  10^(10 − rang) × ses manquements   (voir 2.7)
@@ -347,6 +364,16 @@ print(Core.leaveDayHours(st.person)+' h par jour, '+st.leaveCounted+' jours déd
 # 7 h par jour, 5 jours déduits, 35 h de congé, 116 h à faire
 ```
 
+Arrivée en cours de mois : contrat de 151 h, pris en compte le 16 janvier 2027 :
+
+```bash
+$JSC -e "load('core.js');
+var d=Core.normalize({employees:[{id:'b',name:'B',monthlyHours:151,restDaysPerWeek:2,sundaysOffPerMonth:2,startDate:'2027-01-16'}]});
+var st=Core.analyze(d,'2027-01',{}).stats[0];
+print(st.monthly+' h au contrat, '+st.target+' h à faire, '+st.sundayReq+' dimanche(s) de repos demandé(s)')"
+# 78 h au contrat, 78 h à faire, 2 dimanche(s) de repos demandé(s)
+```
+
 `Core.propose(données, {month:'2027-01'})` produit un planning, et `Core.analyze(données, '2027-01', planning.assignments)` en donne les heures et les alertes. Les chiffres de ce document ont été obtenus de cette façon, et l'interface a été testée dans Google Chrome.
 
 ---
@@ -359,7 +386,7 @@ Prérequis : Google Chrome (ou Microsoft Edge), sous Windows ou macOS.
 2. L'ouvrir avec Chrome, cliquer sur « Choisir le dossier… » et sélectionner ce même dossier.
 3. Accepter la création de `planning-elevage-donnees.json`. Cette étape n'a lieu qu'une fois. Le fichier est créé **vierge** : ni créneau, ni personne.
 4. L'onglet **Réglages** s'ouvre : saisir le titre de la page (« Planning » par défaut ; un fichier qui porte encore l'ancien titre par défaut, « Planning de l’élevage », passe à « Planning »), cliquer sur « Ajouter un créneau » pour chaque créneau de travail et remplir la ligne (voir ci-dessous), vérifier l'ordre des règles de répartition, puis « Enregistrer les réglages ».
-5. Onglet **Équipe** : saisir le prénom et le nom de chaque personne, y compris le gérant, une personne par ligne, puis « Ajouter ». Sur chaque fiche, régler les heures du contrat par mois, les jours de repos par semaine, les dimanches de repos par mois, et cocher les créneaux et les jours possibles ; cocher « Gérant » pour le gérant. Saisir le solde de congés au 1er juin. Cliquer sur « Enregistrer les modifications ».
+5. Onglet **Équipe** : saisir le prénom et le nom de chaque personne, y compris le gérant, une personne par ligne, puis « Ajouter ». Sur chaque fiche, régler les heures du contrat par mois, la date de prise en compte s'il s'agit d'une arrivée en cours de mois (facultative), les jours de repos par semaine, les dimanches de repos par mois, et cocher les créneaux et les jours possibles ; cocher « Gérant » pour le gérant. Saisir le solde de congés au 1er juin. Cliquer sur « Enregistrer les modifications ».
 6. Ouvrir **Planning**, choisir le mois et cliquer sur « Générer le planning ».
 
 Chaque créneau se saisit dans des champs texte, sans liste déroulante :
@@ -375,7 +402,9 @@ Chaque créneau se saisit dans des champs texte, sans liste déroulante :
 | Afficher si personne | « Afficher dans le planning même si personne n'est affecté ». Décoché, un créneau vide ce jour-là est masqué (un magasin sans personne de tout le mois disparaît du planning). Un créneau indispensable resté vide reste affiché, en rouge. Par défaut : coché si « Au moins » vaut 1 ou plus, décoché sinon |
 | Ne jamais laisser vide | Une case par saison (été, hiver). **Relais du gérant** : un jour où le gérant est en congé, la liste de « Modifier » propose sur ce créneau tous les salariés de l'équipe (« relais gérant »), même s'il n'est pas coché sur leur fiche, sans alerte « pas prévu ». La génération, elle, ne les y place pas : elle ne suit que les créneaux cochés dans Équipe (les y cocher les ferait entrer dans la répartition de tous les jours). Le créneau doit toujours être tenu : quand le gérant est en congé, la génération y place un autre salarié en priorité (avant les autres créneaux indispensables) ; si c'est impossible, le créneau est affiché en rouge avec la raison et listé dans « Points à vérifier ». À la première ouverture, les cases sont pré-cochées d'après les horaires : en été les créneaux qui commencent à partir de 12 h (après-midi et soir), en hiver ceux qui commencent entre 12 h et 16 h 59 (après-midi) |
 
-**Jours fériés** (carte « Jours fériés » de Réglages) : à ajouter à la main, autant que nécessaire (date et nom facultatif, par exemple « Noël »). Ils sont affichés au planning (« Férié · Noël »), sur la fiche d'heures et dans le PDF envoyé. Un congé posé ce jour-là n'est pas décompté (voir 2.3). Ils ne changent rien d'autre : les créneaux de ces jours-là restent à tenir et la génération les remplit comme les autres jours.
+**Jours fériés** (carte « Jours fériés » de Réglages) : à ajouter à la main, autant que nécessaire (date et nom facultatif, par exemple « Noël »). Ils sont affichés au planning (« Férié · Noël »), sur la fiche d'heures et dans le PDF envoyé. Un congé posé ce jour-là n'est pas décompté (voir 2.3). Les créneaux de ces jours-là restent à tenir, sauf ceux d'une activité « fermée les jours fériés » (carte « Activités »).
+
+**Activités** (carte « Activités » de Réglages) : une ligne par activité saisie dans les créneaux. « **Fermé les jours fériés** » : case à cocher. « **Ouvert au plus … jours d'affilée** » : nombre entier de 1 à 31, vide pour ne pas limiter. Voir 2.4. Une activité renommée dans les créneaux perd ses réglages : les refaire sur la nouvelle.
 
 **Jours de présence du gérant** : ils se règlent sur **sa fiche, dans l'onglet Équipe** (créneaux et jours cochés), et nulle part ailleurs. Ces jours-là, le gérant est placé d'office (sauf en congé) ; la génération ne le place jamais ailleurs. Il peut toujours s'ajouter à la main dans le planning. Avec « Gérant jamais seul », « Au plus » doit valoir au moins 2. Une version précédente avait aussi une colonne « Gérant présent » dans Réglages, qui contredisait la fiche : si elle était remplie, ses jours sont repris sur la fiche du gérant à la première ouverture.
 
@@ -402,8 +431,8 @@ Chaque créneau se saisit dans des champs texte, sans liste déroulante :
   - Sous le nom de chaque salarié, deux liens :
     - « **Fiche d'heures** » produit la fiche à faire signer (A4 portrait) : chaque jour avec ses créneaux, chacun précédé de son activité sur une étiquette de couleur (par exemple **Élevage** pour le matin et le soir, **Magasin** l'après-midi), et ses heures ; le total de chaque semaine ; les heures prévues, les heures à faire avec le détail des congés ; les heures de chaque activité ; le solde de congés ; deux encadrés de signature (employeur, employé) avec date.
     - « **Planning individuel** » ouvre le calendrier du planning enregistré filtré sur ce salarié, et sur son activité s'il n'en a qu'une. Deux listes changent le salarié (ou « Toute l'équipe ») et l'activité. « Imprimer ce planning » et « Envoyer par Gmail » portent sur la vue filtrée ; « Fermer » revient au planning complet.
-- **Équipe** : nom, adresse e-mail (facultative, destinataire prérempli de l'envoi du planning), heures par mois, jours de repos par semaine, dimanches de repos par mois, solde de congés au 1er juin (de l'année de congés du mois affiché dans Planning), créneaux et jours possibles pour chacun. Cocher « Gérant » masque aussitôt les heures par mois, les repos et le solde de congés, qui ne le concernent pas ; décocher la case les fait réapparaître (151 h, 2 jours, 2 dimanches pour un ancien gérant). Un seul bouton « Enregistrer les modifications » pour toutes les fiches ; « Annuler les modifications » rend aux champs les valeurs enregistrées. Sur la fiche de chaque salarié, « **Historique des heures sup.** » affiche, mois par mois, l'écart du mois (▲ en plus, ▼ en moins), le cumul et l'état : mois validé (avec sa date), ou en cours (le mois qui suit le dernier mois validé : écart provisoire, recalculé à chaque changement du planning, hors cumul). Les mois planifiés plus loin sont ignorés. Le cumul des mois validés est rappelé en tête (`overtimeHistory()`).
-- **Réglages** : titre (« Planning » par défaut), passage été / hiver, règles de répartition (à cocher et à classer par glisser-déposer), jours fériés, créneaux de travail (champs texte), sauvegarde. Un seul bouton « Enregistrer les réglages » ; « Annuler les modifications » abandonne tout ce qui n'est pas enregistré. La durée maximale d'une journée (10 h) n'est plus un réglage.
+- **Équipe** : nom, adresse e-mail (facultative, destinataire prérempli de l'envoi du planning), heures par mois, date de prise en compte (facultative : avant, la personne n'est jamais placée ; le mois de son arrivée, seules ses heures sont proratisées, voir 2.2), jours de repos par semaine, dimanches de repos par mois, solde de congés au 1er juin (de l'année de congés du mois affiché dans Planning), créneaux et jours possibles pour chacun. Cocher « Gérant » masque aussitôt les heures par mois, les repos et le solde de congés, qui ne le concernent pas ; décocher la case les fait réapparaître (151 h, 2 jours, 2 dimanches pour un ancien gérant). Un seul bouton « Enregistrer les modifications » pour toutes les fiches ; « Annuler les modifications » rend aux champs les valeurs enregistrées. Sur la fiche de chaque salarié, « **Historique des heures sup.** » affiche, mois par mois, l'écart du mois (▲ en plus, ▼ en moins), le cumul et l'état : mois validé (avec sa date), ou en cours (le mois qui suit le dernier mois validé : écart provisoire, recalculé à chaque changement du planning, hors cumul). Les mois planifiés plus loin sont ignorés. Le cumul des mois validés est rappelé en tête (`overtimeHistory()`).
+- **Réglages** : titre (« Planning » par défaut), passage été / hiver, règles de répartition (à cocher et à classer par glisser-déposer), jours fériés, activités (fermées les jours fériés, ouvertes au plus N jours d'affilée), créneaux de travail (champs texte), sauvegarde. Un seul bouton « Enregistrer les réglages » ; « Annuler les modifications » abandonne tout ce qui n'est pas enregistré. La durée maximale d'une journée (10 h) n'est plus un réglage.
 - **Encart de confirmation** : après un clic sur un bouton « Enregistrer » (Planning, Équipe, Réglages), un encart vert-bleu « ✓ … enregistré » apparaît environ 3 secondes en bas de l'écran, une fois l'écriture dans le fichier réussie. S'il n'y a rien à enregistrer, l'encart le dit.
 - L'interrupteur **Administration**, en haut à droite, affiche ou masque les seuls onglets **Équipe** et **Réglages** ; les boutons du planning (générer, modifier, congés, valider le mois) restent toujours disponibles. Il est **décoché à chaque ouverture** de la page ; seule la toute première mise en place (création du fichier) l'ouvre coché.
 
@@ -439,6 +468,9 @@ planning-elevage.html          La page : interface et logique
                                enregistrement, répartition automatique, analyse et alertes
   Interface                    État de l'écran, rendu, clics, accès au dossier, impression
 README.md                      Ce document
+guide-du-gerant.pdf            Guide du gérant : utilisation et calculs pas à pas, données fictives
+guide/                         Source du guide : guide-du-gerant.html (commande d'impression
+                               en tête de fichier) et ses captures d'écran (img/)
 .gitignore                     Exclut les fichiers de données et les sauvegardes du dépôt
 ```
 
@@ -465,7 +497,8 @@ Exemple de contenu (valeurs fictives), version 2 du format :
                "summerStart": "04-01", "winterStart": "10-01",
                "rules": [ { "id": "sundaysOff", "on": true }, { "id": "restPair", "on": true },
                           { "id": "sundaySpread", "on": true } ],
-               "holidays": [ { "date": "2026-12-25", "name": "Noël" } ] },
+               "holidays": [ { "date": "2026-12-25", "name": "Noël" } ],
+               "activities": [ { "activity": "Magasin", "closedOnHolidays": true, "maxRun": 5 } ] },
  "shifts": [ { "id": "p…", "activity": "Élevage", "days": [1,2,3,4,5,6,7],
                "winter": { "from": "09:00", "to": "13:00" }, "summer": { "from": "08:00", "to": "12:00" },
                "min": 1, "max": 3, "managerNeverAlone": true, "showEmpty": true,
@@ -473,7 +506,7 @@ Exemple de contenu (valeurs fictives), version 2 du format :
  "employees": [ { "id": "s…", "name": "Salarié A", "email": "salarie.a@exemple.fr", "monthlyHours": 151, "manager": false,
                   "restDaysPerWeek": 2, "sundaysOffPerMonth": 2, "shifts": ["p…"],
                   "shiftDays": { "p…": [1,2,4,5,6] }, "leaveDays": ["2026-12-14", "2026-12-15"], "blockedSlots": ["2026-12-09|p…"],
-                  "leaveStart": { "2026": 25 } } ],
+                  "leaveStart": { "2026": 25 }, "startDate": null } ],
  "removedIds": [],
  "schedules": { "2027-01": { "assignments": { "2027-01-04|p…": ["s…"] }, "locks": [], "savedAt": "…",
                              "validated": { "at": "…", "balance": { "s…": -3 } } } },
@@ -484,12 +517,14 @@ Exemple de contenu (valeurs fictives), version 2 du format :
 
 | Clé | Contenu |
 |---|---|
-| `settings` | Réglages : titre (l'ancienne clé `maxDayHours` n'est plus lue : 10 h, constante), passage été / hiver (`seasonMode` : `clock` au changement d'heure, `dates` à dates fixes `summerStart` / `winterStart`, au format MM-JJ), règles de répartition (`rules` : `{id, on}` dans l'ordre de priorité ; une règle absente est ajoutée à la fin, cochée), jours fériés (`holidays` : `{date, name}` ; un congé ces jours-là n'est pas décompté) |
+| `settings` | Réglages : titre (l'ancienne clé `maxDayHours` n'est plus lue : 10 h, constante), passage été / hiver (`seasonMode` : `clock` au changement d'heure, `dates` à dates fixes `summerStart` / `winterStart`, au format MM-JJ), règles de répartition (`rules` : `{id, on}` dans l'ordre de priorité ; une règle absente est ajoutée à la fin, cochée), jours fériés (`holidays` : `{date, name}` ; un congé ces jours-là n'est pas décompté), réglages par activité (`activities` : `{activity, closedOnHolidays, maxRun}`, seules les activités réglées ; `maxRun` 0 = sans limite) |
 | `shifts` | Créneaux (sans nom) : activité, jours (1 = lundi … 7 = dimanche), horaires d'hiver et d'été (`from`, `to` ; `null` = pas de créneau cette saison), personnes au moins / au plus, gérant jamais seul, `showEmpty` (affiché même vide), `neverEmpty` (`{summer, winter}` : à ne jamais laisser vide). Une clé `managerDays` d'une version précédente est reprise sur la fiche du gérant, puis n'est plus écrite |
-| `employees` | Personnes : nom, `email` (facultatif), heures du contrat par mois, gérant ou non, jours de repos par semaine, dimanches de repos par mois, créneaux autorisés (pour le gérant : ses jours de présence fixes), `shiftDays` (jours où la personne peut tenir un créneau ; un créneau absent de cette liste est possible tous ses jours), `leaveDays` (jours de congé), `blockedSlots` (créneaux indisponibles hors congés, `"AAAA-MM-JJ|créneau"`, non décomptés ; l'ancienne clé `blockedDays` est reprise en tous les créneaux du jour), `leaveStart` (solde de congés au 1er juin, en jours, par année : `"2026"` = juin 2026 → mai 2027) |
+| `employees` | Personnes : nom, `email` (facultatif), heures du contrat par mois, gérant ou non, jours de repos par semaine, dimanches de repos par mois, créneaux autorisés (pour le gérant : ses jours de présence fixes), `shiftDays` (jours où la personne peut tenir un créneau ; un créneau absent de cette liste est possible tous ses jours), `leaveDays` (jours de congé), `blockedSlots` (créneaux indisponibles hors congés, `"AAAA-MM-JJ|créneau"`, non décomptés ; l'ancienne clé `blockedDays` est reprise en tous les créneaux du jour), `leaveStart` (solde de congés au 1er juin, en jours, par année : `"2026"` = juin 2026 → mai 2027), `startDate` (date de prise en compte `"AAAA-MM-JJ"`, ou `null`) |
 | `removedIds` | Identifiants des personnes retirées : jamais réutilisés |
 | `schedules` | Plannings par mois : `assignments` (« date\|créneau » → personnes), `locks` (jours gardés à la main), `savedAt`, `validated` (`null`, ou mois validé : date et écart de chaque salarié, en heures) |
 | `log` | Toujours vide dans le fichier : tampon avant l'écriture du journal `.log` |
+
+**Fichier créé avec une version précédente de la page** : il s'ouvre tel quel, avec ses réglages, son équipe et ses plannings. Les nouvelles clés (`activities`, `startDate`) en sont absentes : elles valent alors « aucun réglage » et « pas de date », et rien ne change dans les calculs (même planning généré, mêmes heures à faire), sauf le message de repos des semaines à cheval, plus juste (voir 2.4). Il suffit de remplacer `planning-elevage.html` dans le dossier, à côté du fichier de données ; elles sont écrites à la prochaine modification.
 
 **Créneaux d'une version antérieure** : un créneau avait un nom (« Matin »). Il n'en a plus : à la lecture, un créneau sans activité prend son ancien nom comme activité, et le nom n'est plus réécrit dans le fichier.
 
@@ -511,6 +546,8 @@ Pour restaurer une sauvegarde, la replacer dans le dossier sous le nom `planning
 | Reprendre un ancien format de fichier | `fromLegacy()`, appelée au début de `normalize()` |
 | Changer la valeur d'un jour de congé | `leaveDayHours()`, et le plafond par semaine dans `weekRules()` |
 | Changer le calcul des heures à faire | `targetOf()`, utilisée par `analyze()` (affichage) et `propose()` (génération) |
+| Changer le prorata d'une arrivée en cours de mois | `contractOf()` (heures) ; repos de la semaine d'arrivée : `weekRules()` (`preStart`) ; dimanches : `sundaysRequired()` |
+| Changer les fermetures d'une activité | `closedOnHoliday()` et `monthSlots()` (jours fériés) ; `runLimits()`, `build()` et `cost()` dans `propose()`, `analyze()` (jours d'affilée) |
 | Changer le compteur d'heures sup. | `carryBefore()`, l'écart noté par `validateMonth` dans `Core.applyOp()`, et `overtimeOf()` pour la carte |
 | Changer l'année ou le décompte des congés | `leavePeriod()`, `leaveBalance()` |
 | Modifier les priorités de la répartition | `cost()` dans `Core.propose()` ; ajouter une règle de répartition : `RULES`, son calcul dans `cost()`, son alerte dans `analyze()` |
