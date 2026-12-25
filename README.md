@@ -42,7 +42,7 @@ Ce document s'adresse d'abord à qui doit **vérifier l'outil** : un service tec
 | Garantie | Comment elle est obtenue |
 |---|---|
 | **Aucune donnée n'est envoyée sur Internet** | La page s'interdit elle-même toute connexion réseau (`connect-src 'none'` dans sa politique `Content-Security-Policy`). Même un code défectueux ne pourrait pas transmettre de données : le navigateur bloque la requête. |
-| **Un seul lien vers l'extérieur, sans planning** | « Envoyer par Gmail » télécharge le PDF du planning, fabriqué dans la page (`planningPdf()`), puis ouvre Gmail dans le navigateur sur un message prérempli (`gmailUrl()`). Le lien ne s'ouvre que sur un clic du gérant, dans un nouvel onglet, et ne contient que des textes fixes, le nom du mois et les **adresses e-mail des destinataires** saisies dans l'onglet Équipe : ni nom, ni heure, ni planning. Le PDF est joint par le gérant lui-même. |
+| **Un seul lien vers l'extérieur, sans planning** | « Envoyer par Gmail » télécharge le PDF du planning, fabriqué dans la page (`planningPdf()`), puis ouvre Gmail dans le navigateur sur un message prérempli (`gmailUrl()`). Le lien ne s'ouvre que sur un clic du gérant, dans un nouvel onglet, et ne contient que l'objet et le texte saisis dans Réglages, le nom du mois et les **adresses e-mail des destinataires** saisies dans l'onglet Équipe : aucun planning. Le PDF est joint par le gérant lui-même. |
 | **Aucun code extérieur n'est chargé** | Ni bibliothèque, ni police, ni image, ni outil de mesure d'audience (`default-src 'none'`). Tout ce qui s'exécute est écrit dans le fichier, et peut être relu. `eval()` reste interdit. |
 | **Aucun serveur, aucun compte, aucun mot de passe** | Il n'y a rien à pirater en ligne : les données sont deux fichiers dans un dossier de l'ordinateur. |
 | **Accès limité à un seul dossier** | La page ne lit et n'écrit que deux fichiers aux noms fixés par le code, dans le seul dossier que l'utilisateur a choisi et autorisé dans Chrome. Cette autorisation se retire à tout moment dans le navigateur. |
@@ -87,7 +87,7 @@ Tout le code tient dans `planning-elevage.html`, lisible sans outil. Il est comm
 | Question d'audit | Où regarder |
 |---|---|
 | La page peut-elle émettre vers le réseau ? | Balise `Content-Security-Policy`, en tête de fichier |
-| Quelle adresse externe la page peut-elle ouvrir ? | `gmailUrl()` et `startMail()` : seul lien externe, ouvert au clic ; il porte les adresses e-mail des destinataires, rien d'autre de personnel |
+| Quelle adresse externe la page peut-elle ouvrir ? | `gmailUrl()` et `startMail()` : seul lien externe, ouvert au clic ; il porte les adresses e-mail des destinataires, et l'objet et le texte saisis dans Réglages |
 | Une donnée saisie peut-elle exécuter du code ? | `esc()` et la règle énoncée en tête du script Interface |
 | Un nom peut-il fausser le journal ? | `Core.logLine()` et sa fonction `clean()` |
 | Que vaut un fichier de données modifié à la main ? | `Core.normalize()` |
@@ -131,7 +131,8 @@ Toutes les règles de calcul sont dans le module `Core` de `planning-elevage.htm
 | Gérant | Personne cochée « Gérant » : sa présence est notée, **aucune heure n'est comptée**, il n'a ni objectif d'heures, ni repos imposé, ni congés déduits | `manager` dans les données |
 | Activité | Texte libre saisi pour chaque créneau (par exemple « Élevage », « Magasin »). Un créneau n'a pas de nom : il est désigné par son activité et ses horaires d'hiver, « Élevage 9h–13h » (`shiftLabel()`). Les créneaux de même activité, sans tenir compte des majuscules, sont additionnés ensemble | `activitiesOf()` |
 | Jours fériés | Saisis à la main dans Réglages : affichés au planning ; un congé posé ce jour-là n'est pas décompté ; une activité « fermée les jours fériés » n'a pas de créneau ce jour-là | `holidayOf()`, `leaveCounts()`, `closedOnHoliday()` |
-| Réglages d'une activité | Réglages → Activités : « Fermé les jours fériés » (case à cocher) et « Ouvert au plus N jours d'affilée » (vide = sans limite). Voir 2.4 | `normalizeActivities()`, `runLimits()` |
+| Réglages d'une activité | Réglages → Activités : « Fermé les jours fériés » (case à cocher). Voir 2.4 | `normalizeActivities()` |
+| Message Gmail | Réglages → Message Gmail : objet et texte ; `{mois}` est remplacé par le mois du planning | `mailText()` |
 | Date de prise en compte | Facultative, sur la fiche de chaque personne (Équipe). Avant cette date, la personne n'est jamais placée et rien ne lui est demandé ; le mois de son arrivée, **seules ses heures** sont proratisées (voir 2.2) | `started()`, `contractOf()` |
 
 ### 2.2 Heures du mois d'un salarié
@@ -209,7 +210,7 @@ Une semaine entière de congé avec 2 jours de repos compte donc 5 jours (jours 
 | Dimanches espacés entre deux mois | Le dernier dimanche du mois précédent et le premier du mois suivant, s'ils sont planifiés, comptent pour « Dimanches de repos espacés » | `neighborSundays()`, `cost()`, `analyze()` |
 | Dimanches de repos (règle de répartition, voir 2.7) | Dimanches sans aucun créneau dans le mois ≥ dimanches de repos demandés (2 par défaut, au plus le nombre de dimanches du mois, à partir de la date de prise en compte le mois d'arrivée) | `sundaysRequired()`, `analyze()`, `cost()` |
 | Activité fermée les jours fériés | Réglages → Activités, case cochée : un jour férié saisi dans Réglages, les créneaux de cette activité n'existent pas (ni à tenir, ni affichés) ; la case du jour porte « Fermé : Magasin ». Les autres activités restent à tenir | `monthSlots()`, `closedOnHoliday()` |
-| Activité ouverte au plus N jours d'affilée | Réglages → Activités. Une activité est **ouverte** un jour où au moins une personne est sur l'un de ses créneaux. La génération ne la laisse jamais ouverte plus de N jours de suite, jours du mois voisin planifié compris (fin du mois précédent, début du suivant) : elle choisit les jours de fermeture. Un jour de fermeture voulu (sans lui, la série dépasserait N) est affiché « Fermé : Magasin » et n'est pas signalé comme créneau vide, même coché « Ne jamais laisser vide ». Une série plus longue, faite à la main, est signalée dans « Points à vérifier » et demande confirmation à l'enregistrement | `runLimits()`, `edgeRuns()`, `cost()`, `analyze()` |
+| 6 jours de travail d'affilée au plus | Réglages → Règles de répartition, à cocher. Un salarié ne travaille jamais plus de 6 jours de suite sans un jour de repos ; un jour de congé compte comme un repos. Les jours déjà travaillés des mois voisins planifiés prolongent la série (fin du mois précédent, début du suivant). **Cochée, la règle est absolue** : la génération ne la dépasse jamais pour tenir un créneau, quel que soit son rang dans la liste. Une série plus longue, faite à la main, est signalée dans « Points à vérifier » et demande confirmation à l'enregistrement. Le gérant n'est pas concerné | `MAX_WORK_DAYS`, `workEdges()`, `cost()`, `analyze()` |
 | Durée d'une journée | Somme des créneaux d'un même jour pour un salarié : **10 h au plus**. C'est une constante du code (`MAX_DAY_HOURS`), pas un réglage. La génération ne la dépasse jamais (construction de départ et note : chaque heure au-delà coûte autant qu'un jour de repos manquant). Un dépassement fait à la main est signalé en rouge et demande confirmation à l'enregistrement. Le gérant n'est pas concerné | `propose()`, `cost()`, `analyze()` |
 | Créneau indisponible (hors congés) | Créneau marqué « Indisponible » pour une personne un jour donné (rendez-vous médical…) : elle n'y est jamais placée, même en re-générant ; ses autres créneaux du jour restent possibles. **Contrairement à un congé, rien n'est décompté** : ni solde de congés, ni heures à faire (la génération reporte les heures sur d'autres créneaux, dans le respect des repos et des 10 h par jour). Un gérant indisponible sur un créneau ouvre le relais sur ce créneau | `canWork()`, `isBlocked()`, `isAway()` |
 
@@ -251,7 +252,7 @@ Ce n'est pas un objectif : seul l'objectif mensuel (heures à faire) compte. Le 
 | Absolue | Le gérant n'est jamais seul le matin (il ne compte pas dans le minimum de ce créneau) |
 | Absolue | Personne n'est placé un jour de congé |
 | Absolue | Jours de repos par semaine |
-| Absolue | Activité ouverte au plus N jours d'affilée (Réglages → Activités) |
+| Absolue, si elle est cochée | 6 jours de travail d'affilée au plus (Réglages → Règles de répartition) |
 | 1 | Les créneaux indispensables sont tenus (ceux dont « Au moins » vaut 1 ou plus) |
 | 2 et suivantes | Les **règles de répartition** cochées dans Réglages, dans l'ordre choisi par le gérant (voir ci-dessous) |
 | Dernière | Les heures à faire du mois sont atteintes, le plus près possible de 0 h d'écart, en plus ou en moins |
@@ -263,6 +264,7 @@ Ce n'est pas un objectif : seul l'objectif mensuel (heures à faire) compte. Le 
 | Dimanches de repos par mois (nombre réglé pour chaque salarié dans Équipe, 2 par défaut) | un dimanche de repos manquant |
 | 2 jours de repos d'affilée, au moins une fois par mois (un jour de congé compte comme un repos) | un salarié qui n'en a jamais |
 | Dimanches de repos espacés (éviter deux dimanches de repos de suite dans le mois) | une paire de dimanches de repos consécutifs |
+| 6 jours de travail d'affilée au plus | exception : cochée, elle est absolue, voir 2.4 |
 
 La règle classée 1re pèse 10 000 000 000 par manquement, la 2e 1 000 000 000, et ainsi de suite (dix fois moins à chaque rang) ; une règle décochée ne pèse rien. Toutes passent après les créneaux indispensables (100 000 000 000 par heure) et avant les heures à faire (10 000 par heure d'écart). Elles sont signalées dans « Points à vérifier » quand elles ne sont pas tenues (seulement si elles sont cochées).
 
@@ -277,7 +279,7 @@ Chaque planning candidat reçoit une note (`cost()` dans `Core.propose()`). **Pl
 ```
 note = 10 000 000 000 000 × personne sur deux créneaux en même temps
      +  1 000 000 000 000 × (gérant seul le matin + jours de repos hebdomadaire manquants
-                             + jours d'ouverture au-delà de N jours d'affilée pour une activité limitée)
+                             + jours travaillés au-delà de 6 jours d'affilée, si la règle est cochée)
      +    500 000 000 000 × créneaux « Ne jamais laisser vide » sans personne
      +    100 000 000 000 × heures de créneau indispensable sans personne
      + somme, pour chaque règle de répartition cochée, de  10^(10 − rang) × ses manquements   (voir 2.7)
@@ -404,7 +406,7 @@ Chaque créneau se saisit dans des champs texte, sans liste déroulante :
 
 **Jours fériés** (carte « Jours fériés » de Réglages) : à ajouter à la main, autant que nécessaire (date et nom facultatif, par exemple « Noël »). Ils sont affichés au planning (« Férié · Noël »), sur la fiche d'heures et dans le PDF envoyé. Un congé posé ce jour-là n'est pas décompté (voir 2.3). Les créneaux de ces jours-là restent à tenir, sauf ceux d'une activité « fermée les jours fériés » (carte « Activités »).
 
-**Activités** (carte « Activités » de Réglages) : une ligne par activité saisie dans les créneaux. « **Fermé les jours fériés** » : case à cocher. « **Ouvert au plus … jours d'affilée** » : nombre entier de 1 à 31, vide pour ne pas limiter. Voir 2.4. Une activité renommée dans les créneaux perd ses réglages : les refaire sur la nouvelle.
+**Activités** (carte « Activités » de Réglages) : une ligne par activité saisie dans les créneaux. « **Fermé les jours fériés** » : case à cocher. La limite de jours d'ouverture d'affilée n'existe plus : c'est chaque salarié qui ne travaille pas plus de 6 jours de suite (voir 2.4) ; celle d'un ancien fichier est ignorée. Voir 2.4. Une activité renommée dans les créneaux perd ses réglages : les refaire sur la nouvelle.
 
 **Jours de présence du gérant** : ils se règlent sur **sa fiche, dans l'onglet Équipe** (créneaux et jours cochés), et nulle part ailleurs. Ces jours-là, le gérant est placé d'office (sauf en congé) ; la génération ne le place jamais ailleurs. Il peut toujours s'ajouter à la main dans le planning. Avec « Gérant jamais seul », « Au plus » doit valoir au moins 2. Une version précédente avait aussi une colonne « Gérant présent » dans Réglages, qui contredisait la fiche : si elle était remplie, ses jours sont repris sur la fiche du gérant à la première ouverture.
 
@@ -426,13 +428,13 @@ Chaque créneau se saisit dans des champs texte, sans liste déroulante :
   - **Jours du mois voisin** (début et fin de calendrier) : ils montrent, grisés et pour information seulement, le planning enregistré de ce mois-là (créneaux et personnes, congés, créneaux indisponibles, jours fériés), filtré comme le reste dans le planning individuel. Rien n'y est cliquable : pour les modifier, ouvrir ce mois-là. Sans planning enregistré, seuls les créneaux du jour sont affichés.
   - **Planifier à l'avance** : tout mois peut être généré, modifié ou validé, même si le précédent n'est pas validé. L'historique des heures sup. ne compte que les mois validés et le mois en cours (`planBlocker()`) : un planning fait plus loin à l'avance n'y entre pas.
   - **Valider le mois** (cadenas ouvert, à côté du choix du mois) arrête les heures du mois : son écart s'ajoute au compteur d'heures sup. de chacun (voir 2.5), et le mois ne peut plus être modifié. Le cadenas fermé « Mois validé » le déverrouille.
-  - « Imprimer le planning global », au-dessus du calendrier, produit le calendrier du mois de toute l'équipe (A4 paysage).
-  - « Envoyer par Gmail » (planning global ou individuel), en un clic, sans serveur. Gmail ne permet pas à une page de joindre un fichier : l'envoi se fait donc en solution de repli. 1. Le PDF du planning affiché (A4 paysage, le calendrier du mois et les heures) est fabriqué par la page et **téléchargé aussitôt dans le dossier Téléchargements**, sans fenêtre. 2. **Gmail s'ouvre dans le navigateur**, dans un nouvel onglet, sur un message prérempli : destinataire, objet et texte. Destinataire : la personne pour un planning individuel, tous les salariés (sans le gérant) pour le planning global, d'après les adresses e-mail de l'onglet Équipe. 3. Un bandeau dit « **Le fichier a été téléchargé, glissez-le dans le mail** » ; il propose aussi « Rouvrir Gmail » et « Télécharger à nouveau ». Il reste à faire glisser le PDF (depuis les téléchargements de Chrome, en haut à droite) dans le message.
+  - « Imprimer le planning global », au-dessus du calendrier, ouvre dans un nouvel onglet le PDF du mois de toute l'équipe (A4 paysage), à imprimer ou à enregistrer : c'est **exactement le document envoyé par Gmail**. « Imprimer ce planning » fait de même pour un planning individuel. Disponible une fois le planning enregistré.
+  - « Envoyer par Gmail » (planning global ou individuel), en un clic, sans serveur. Gmail ne permet pas à une page de joindre un fichier : l'envoi se fait donc en solution de repli. 1. Le PDF du planning affiché (A4 paysage, le calendrier du mois et les heures) est fabriqué par la page et **téléchargé aussitôt dans le dossier Téléchargements**, sans fenêtre. 2. **Gmail s'ouvre dans le navigateur**, dans un nouvel onglet, sur un message prérempli : destinataire, objet et texte (réglables dans Réglages → Message Gmail). Destinataire : la personne pour un planning individuel, tous les salariés (sans le gérant) pour le planning global, d'après les adresses e-mail de l'onglet Équipe. 3. Un bandeau dit « **Le fichier a été téléchargé, glissez-le dans le mail** » ; il propose aussi « Rouvrir Gmail » et « Télécharger à nouveau ». Il reste à faire glisser le PDF (depuis les téléchargements de Chrome, en haut à droite) dans le message.
   - Sous le nom de chaque salarié, deux liens :
     - « **Fiche d'heures** » produit la fiche à faire signer (A4 portrait) : chaque jour avec ses créneaux, chacun précédé de son activité sur une étiquette de couleur (par exemple **Élevage** pour le matin et le soir, **Magasin** l'après-midi), et ses heures ; le total de chaque semaine ; les heures prévues, les heures à faire avec le détail des congés ; les heures de chaque activité ; le solde de congés ; deux encadrés de signature (employeur, employé) avec date.
     - « **Planning individuel** » ouvre le calendrier du planning enregistré filtré sur ce salarié, et sur son activité s'il n'en a qu'une. Deux listes changent le salarié (ou « Toute l'équipe ») et l'activité. « Imprimer ce planning » et « Envoyer par Gmail » portent sur la vue filtrée ; « Fermer » revient au planning complet.
 - **Équipe** : nom, adresse e-mail (facultative, destinataire prérempli de l'envoi du planning), heures par mois, date de prise en compte (facultative : avant, la personne n'est jamais placée ; le mois de son arrivée, seules ses heures sont proratisées, voir 2.2), jours de repos par semaine, dimanches de repos par mois, solde de congés au 1er juin (de l'année de congés du mois affiché dans Planning), créneaux et jours possibles pour chacun. Cocher « Gérant » masque aussitôt les heures par mois, les repos et le solde de congés, qui ne le concernent pas ; décocher la case les fait réapparaître (151 h, 2 jours, 2 dimanches pour un ancien gérant). Un seul bouton « Enregistrer les modifications » pour toutes les fiches ; « Annuler les modifications » rend aux champs les valeurs enregistrées. Sur la fiche de chaque salarié, « **Historique des heures sup.** » affiche, mois par mois, l'écart du mois (▲ en plus, ▼ en moins), le cumul et l'état : mois validé (avec sa date), ou en cours (le mois qui suit le dernier mois validé : écart provisoire, recalculé à chaque changement du planning, hors cumul). Les mois planifiés plus loin sont ignorés. Le cumul des mois validés est rappelé en tête (`overtimeHistory()`).
-- **Réglages** : titre (« Planning » par défaut), passage été / hiver, règles de répartition (à cocher et à classer par glisser-déposer), jours fériés, activités (fermées les jours fériés, ouvertes au plus N jours d'affilée), créneaux de travail (champs texte), sauvegarde. Un seul bouton « Enregistrer les réglages » ; « Annuler les modifications » abandonne tout ce qui n'est pas enregistré. La durée maximale d'une journée (10 h) n'est plus un réglage.
+- **Réglages** : titre (« Planning » par défaut), passage été / hiver, règles de répartition (à cocher et à classer par glisser-déposer), jours fériés, activités (fermées les jours fériés), message Gmail (objet et texte), créneaux de travail (champs texte), sauvegarde. Un seul bouton « Enregistrer les réglages » ; « Annuler les modifications » abandonne tout ce qui n'est pas enregistré. La durée maximale d'une journée (10 h) n'est plus un réglage.
 - **Encart de confirmation** : après un clic sur un bouton « Enregistrer » (Planning, Équipe, Réglages), un encart vert-bleu « ✓ … enregistré » apparaît environ 3 secondes en bas de l'écran, une fois l'écriture dans le fichier réussie. S'il n'y a rien à enregistrer, l'encart le dit.
 - L'interrupteur **Administration**, en haut à droite, affiche ou masque les seuls onglets **Équipe** et **Réglages** ; les boutons du planning (générer, modifier, congés, valider le mois) restent toujours disponibles. Il est **décoché à chaque ouverture** de la page ; seule la toute première mise en place (création du fichier) l'ouvre coché.
 
@@ -447,7 +449,7 @@ Pièges connus :
 - **Le PDF ne va pas dans Téléchargements** : dans les paramètres de Chrome (Téléchargements), l'option « Toujours demander où enregistrer les fichiers » est activée ; la désactiver.
 - **L'onglet Gmail ne s'ouvre pas** : Chrome a bloqué la fenêtre ; cliquer sur « Rouvrir Gmail » dans le bandeau.
 - **Impossible de modifier un mois** : il est validé (cadenas fermé). Cliquer sur « Mois validé » pour le déverrouiller.
-- **Impression** : laisser les marges sur « Par défaut » dans la fenêtre d'impression de Chrome ; la page gère elle-même ses marges, et n'imprime ni date, ni titre, ni adresse de fichier.
+- **Impression de la fiche d'heures** : laisser les marges sur « Par défaut » dans la fenêtre d'impression de Chrome ; la page gère elle-même ses marges, et n'imprime ni date, ni titre, ni adresse de fichier.
 
 ### Enregistrement des modifications
 
@@ -496,9 +498,10 @@ Exemple de contenu (valeurs fictives), version 2 du format :
  "settings": { "title": "Planning", "seasonMode": "clock",
                "summerStart": "04-01", "winterStart": "10-01",
                "rules": [ { "id": "sundaysOff", "on": true }, { "id": "restPair", "on": true },
-                          { "id": "sundaySpread", "on": true } ],
+                          { "id": "sundaySpread", "on": true }, { "id": "workRun", "on": true } ],
                "holidays": [ { "date": "2026-12-25", "name": "Noël" } ],
-               "activities": [ { "activity": "Magasin", "closedOnHolidays": true, "maxRun": 5 } ] },
+               "activities": [ { "activity": "Magasin", "closedOnHolidays": true } ],
+               "mailSubject": "Planning de {mois}", "mailBody": "Bonjour,…" },
  "shifts": [ { "id": "p…", "activity": "Élevage", "days": [1,2,3,4,5,6,7],
                "winter": { "from": "09:00", "to": "13:00" }, "summer": { "from": "08:00", "to": "12:00" },
                "min": 1, "max": 3, "managerNeverAlone": true, "showEmpty": true,
@@ -517,7 +520,7 @@ Exemple de contenu (valeurs fictives), version 2 du format :
 
 | Clé | Contenu |
 |---|---|
-| `settings` | Réglages : titre (l'ancienne clé `maxDayHours` n'est plus lue : 10 h, constante), passage été / hiver (`seasonMode` : `clock` au changement d'heure, `dates` à dates fixes `summerStart` / `winterStart`, au format MM-JJ), règles de répartition (`rules` : `{id, on}` dans l'ordre de priorité ; une règle absente est ajoutée à la fin, cochée), jours fériés (`holidays` : `{date, name}` ; un congé ces jours-là n'est pas décompté), réglages par activité (`activities` : `{activity, closedOnHolidays, maxRun}`, seules les activités réglées ; `maxRun` 0 = sans limite) |
+| `settings` | Réglages : titre (l'ancienne clé `maxDayHours` n'est plus lue : 10 h, constante), passage été / hiver (`seasonMode` : `clock` au changement d'heure, `dates` à dates fixes `summerStart` / `winterStart`, au format MM-JJ), règles de répartition (`rules` : `{id, on}` dans l'ordre de priorité ; une règle absente est ajoutée à la fin, cochée), jours fériés (`holidays` : `{date, name}` ; un congé ces jours-là n'est pas décompté), réglages par activité (`activities` : `{activity, closedOnHolidays}`, seules les activités réglées ; l'ancienne clé `maxRun` n'est plus lue), message Gmail (`mailSubject`, `mailBody` ; `{mois}` y devient le mois) |
 | `shifts` | Créneaux (sans nom) : activité, jours (1 = lundi … 7 = dimanche), horaires d'hiver et d'été (`from`, `to` ; `null` = pas de créneau cette saison), personnes au moins / au plus, gérant jamais seul, `showEmpty` (affiché même vide), `neverEmpty` (`{summer, winter}` : à ne jamais laisser vide). Une clé `managerDays` d'une version précédente est reprise sur la fiche du gérant, puis n'est plus écrite |
 | `employees` | Personnes : nom, `email` (facultatif), heures du contrat par mois, gérant ou non, jours de repos par semaine, dimanches de repos par mois, créneaux autorisés (pour le gérant : ses jours de présence fixes), `shiftDays` (jours où la personne peut tenir un créneau ; un créneau absent de cette liste est possible tous ses jours), `leaveDays` (jours de congé), `blockedSlots` (créneaux indisponibles hors congés, `"AAAA-MM-JJ|créneau"`, non décomptés ; l'ancienne clé `blockedDays` est reprise en tous les créneaux du jour), `leaveStart` (solde de congés au 1er juin, en jours, par année : `"2026"` = juin 2026 → mai 2027), `startDate` (date de prise en compte `"AAAA-MM-JJ"`, ou `null`) |
 | `removedIds` | Identifiants des personnes retirées : jamais réutilisés |
@@ -547,12 +550,13 @@ Pour restaurer une sauvegarde, la replacer dans le dossier sous le nom `planning
 | Changer la valeur d'un jour de congé | `leaveDayHours()`, et le plafond par semaine dans `weekRules()` |
 | Changer le calcul des heures à faire | `targetOf()`, utilisée par `analyze()` (affichage) et `propose()` (génération) |
 | Changer le prorata d'une arrivée en cours de mois | `contractOf()` (heures) ; repos de la semaine d'arrivée : `weekRules()` (`preStart`) ; dimanches : `sundaysRequired()` |
-| Changer les fermetures d'une activité | `closedOnHoliday()` et `monthSlots()` (jours fériés) ; `runLimits()`, `build()` et `cost()` dans `propose()`, `analyze()` (jours d'affilée) |
+| Changer les fermetures d'une activité | `closedOnHoliday()` et `monthSlots()` (jours fériés) |
+| Changer la limite de jours de travail d'affilée | `MAX_WORK_DAYS` ; `workEdges()`, `build()` et `cost()` dans `propose()`, `analyze()` |
 | Changer le compteur d'heures sup. | `carryBefore()`, l'écart noté par `validateMonth` dans `Core.applyOp()`, et `overtimeOf()` pour la carte |
 | Changer l'année ou le décompte des congés | `leavePeriod()`, `leaveBalance()` |
 | Modifier les priorités de la répartition | `cost()` dans `Core.propose()` ; ajouter une règle de répartition : `RULES`, son calcul dans `cost()`, son alerte dans `analyze()` |
-| Changer le message Gmail | `startMail()`, `mailRecipients()` et `gmailUrl()` |
-| Changer le PDF envoyé par Gmail | `planningPdf()` (mise en page), `pdfDoc()` (écriture du fichier) |
+| Changer le message Gmail | Réglages → Message Gmail ; destinataires et lien : `startMail()`, `mailRecipients()` et `gmailUrl()` |
+| Changer le PDF imprimé et envoyé par Gmail | `planningPdf()` (mise en page), `pdfDoc()` (écriture du fichier) |
 | Ajouter une alerte | `Core.analyze()`, puis `checksCard()` pour l'affichage |
 | Ajouter un réglage | `defaultSettings()`, `normalize()`, `SETTING_NAMES`, `settingsView()`, action `save-all-settings` |
 | Ajouter un type de modification | un `case` dans `Core.applyOp()`, qui doit décrire un état voulu et rester sans effet s'il est rejoué |

@@ -36,7 +36,7 @@
 <!--   Sorties : ces deux mêmes fichiers ; impression ou PDF ; téléchargement local d'une sauvegarde JSON ; -->
 <!--   téléchargement local du PDF du planning (planningPdf, fabriqué dans la page) ; un lien de rédaction d'un -->
 <!--   message Gmail (gmailUrl), ouvert seulement au clic du gérant, dans un nouvel onglet : il ne porte que des -->
-<!--   textes fixes, le nom du mois et les adresses e-mail saisies dans Équipe (le PDF est joint à la main). -->
+<!--   l'objet et le texte saisis dans Réglages, le mois et les adresses de l'Équipe (le PDF est joint à la main). -->
 <!--   Aucune autre sortie : ni fetch, ni XMLHttpRequest, ni WebSocket, ni formulaire, aucun autre lien externe, -->
 <!--   ni balise chargeant une ressource (img, iframe, link, script src). -->
 <!--  -->
@@ -722,17 +722,23 @@ const Core = (function(){
   //   rules ........ règles de répartition [{id, on}], dans l'ordre de priorité choisi (voir RULES)
   //   holidays ..... JOURS FÉRIÉS saisis à la main [{date 'AAAA-MM-JJ', name}] : affichés au planning ; un congé posé
   //                  ce jour-là n'est pas décompté (voir weekRules). Une activité peut y être fermée (activities).
-  //   activities ... RÉGLAGES PAR ACTIVITÉ [{activity, closedOnHolidays, maxRun}] (voir normalizeActivities) :
-  //                  closedOnHolidays : l'activité est fermée les jours fériés (ses créneaux n'existent pas ce jour-là) ;
-  //                  maxRun : l'activité n'est pas ouverte plus de maxRun jours d'affilée (0 = sans limite).
-  //                  Absent d'un fichier antérieur : liste vide, c'est-à-dire aucune fermeture et aucune limite.
+  //   activities ... RÉGLAGES PAR ACTIVITÉ [{activity, closedOnHolidays}] (voir normalizeActivities) :
+  //                  closedOnHolidays : l'activité est fermée les jours fériés (ses créneaux n'existent pas ce jour-là).
+  //                  Absent d'un fichier antérieur : liste vide, c'est-à-dire aucune fermeture.
+  //   mailSubject, mailBody .. OBJET et TEXTE du message Gmail d'envoi du planning ; {mois} y est remplacé par le mois.
   // MAX_DAY_HOURS : DURÉE MAXIMALE D'UNE JOURNÉE de travail d'un salarié (somme de ses créneaux du jour), 10 h.
   // C'est une constante, pas un réglage : la génération ne la dépasse jamais ; un dépassement fait à la main est
   // signalé en rouge et demande confirmation à l'enregistrement. Le gérant n'est pas concerné.
   // (Une version précédente l'avait dans Réglages, clé maxDayHours : elle n'est plus lue.)
   const MAX_DAY_HOURS=10;
+  // MAX_WORK_DAYS : jours de travail d'affilée d'un salarié, au plus (règle « workRun », à cocher dans Réglages).
+  const MAX_WORK_DAYS=6;
+  // Message Gmail d'un fichier neuf, ou d'un fichier antérieur à ces deux réglages.
+  const DEFAULT_MAIL_SUBJECT='Planning de {mois}';
+  const DEFAULT_MAIL_BODY='Bonjour,\n\nVous trouverez ci-joint le planning de {mois}.\n\nBonne journée.';
   function defaultSettings(){
-    return {title:'Planning', seasonMode:'clock', summerStart:'04-01', winterStart:'10-01', rules:defaultRules(), holidays:[], activities:[]};
+    return {title:'Planning', seasonMode:'clock', summerStart:'04-01', winterStart:'10-01', rules:defaultRules(), holidays:[], activities:[],
+            mailSubject:DEFAULT_MAIL_SUBJECT, mailBody:DEFAULT_MAIL_BODY};
   }
   // ----- Règles de répartition -----
   // RULES : règles de la répartition automatique que le gérant coche et classe (Réglages > Règles de répartition).
@@ -743,11 +749,14 @@ const Core = (function(){
   //   sundaysOff .... dimanche de repos manquant (nombre réglé pour chaque salarié dans Équipe)
   //   restPair ...... salarié sans 2 jours de repos d'affilée dans le mois
   //   sundaySpread .. paire de dimanches de repos consécutifs (dans le mois)
+  // EXCEPTION, workRun (6 jours de travail d'affilée au plus) : cochée, elle est ABSOLUE, comme les jours de repos par
+  // semaine (10^12 par jour en trop), quel que soit son rang ; décochée, elle ne pèse rien.
   // Pour ajouter une règle : une entrée ici, son calcul dans cost() (propose), son alerte dans analyze().
   const RULES=[
     {id:'sundaysOff', label:'Dimanches de repos par mois', help:'Le nombre réglé pour chaque salarié dans l’onglet « Équipe » (2 par défaut).'},
     {id:'restPair', label:'2 jours de repos d’affilée, au moins une fois par mois', help:'Si possible : deux jours de suite sans aucun créneau (un jour de congé compte comme un repos).'},
-    {id:'sundaySpread', label:'Dimanches de repos espacés', help:'Éviter deux dimanches de repos de suite dans le mois.'}
+    {id:'sundaySpread', label:'Dimanches de repos espacés', help:'Éviter deux dimanches de repos de suite dans le mois.'},
+    {id:'workRun', label:MAX_WORK_DAYS+' jours de travail d’affilée au plus', help:'Un salarié ne travaille jamais plus de '+MAX_WORK_DAYS+' jours de suite sans un jour de repos (un jour de congé compte comme un repos), mois voisins planifiés compris. Cochée, cette règle est toujours respectée, quel que soit son rang.'}
   ];
   // defaultRules : toutes les règles, cochées, dans l'ordre de RULES.
   function defaultRules(){ return RULES.map(function(r){ return {id:r.id,on:true}; }); }
@@ -866,22 +875,23 @@ const Core = (function(){
   }
   // holidayOf(data, date) : le jour férié de cette date, ou null.
   function holidayOf(data,date){ const l=data.settings.holidays||[]; for(let i=0;i<l.length;i++) if(l[i].date===date) return l[i]; return null; }
-  // MAX_RUN : garde-fou de la limite « ouvert au plus N jours d'affilée » (1 à 31 ; 0 = sans limite).
-  const MAX_RUN=31;
-  // normalizeActivities : réglages par activité [{activity, closedOnHolidays, maxRun}] : activité non vide (60 caractères
-  // au plus), une seule fois (majuscules ignorées), maxRun entier de 0 à 31. Une ligne sans effet (ni fermeture, ni limite)
-  // n'est pas gardée : la liste ne contient que les activités réglées. 50 activités au plus (garde-fou).
+  // normalizeActivities : réglages par activité [{activity, closedOnHolidays}] : activité non vide (60 caractères au plus),
+  // une seule fois (majuscules ignorées). Une ligne sans effet n'est pas gardée : la liste ne contient que les activités
+  // réglées. 50 activités au plus (garde-fou). La limite de jours d'ouverture (maxRun) d'un fichier antérieur n'est plus lue.
   function normalizeActivities(v){
     const seen={}, res=[];
     (Array.isArray(v)?v:[]).forEach(function(a){
       if(!a||typeof a.activity!=='string') return;
       const name=a.activity.trim().replace(/\s+/g,' ').slice(0,60), k=nameKey(name);
       if(!name||seen[k]) return; seen[k]=1;
-      const x={activity:name, closedOnHolidays:!!a.closedOnHolidays, maxRun:Math.round(clampNum(a.maxRun,0,MAX_RUN,0))};
-      if(x.closedOnHolidays||x.maxRun) res.push(x);
+      if(a.closedOnHolidays) res.push({activity:name, closedOnHolidays:true});
     });
     return res.slice(0,50);
   }
+  // normalizeText(v, max, def) : texte lu dans le fichier, coupé à max caractères ; def s'il est absent ou vide.
+  function normalizeText(v,max,def){ return typeof v==='string'&&v.trim()?v.replace(/\r\n?/g,'\n').trim().slice(0,max):def; }
+  // mailText(text, m) : objet ou texte du message, {mois} remplacé par le mois (« janvier 2027 »).
+  function mailText(text,m){ return String(text).split('{mois}').join(monthLabel(m)); }
   // activitySetting(data, key) : réglages de l'activité (forme de comparaison nameKey), ou null.
   function activitySetting(data,key){ const l=data.settings.activities||[]; for(let i=0;i<l.length;i++) if(nameKey(l[i].activity)===key) return l[i]; return null; }
   // closedOnHoliday(data, key, date) : l'activité est-elle FERMÉE ce jour-là parce qu'il est férié (réglage de l'activité) ?
@@ -972,7 +982,9 @@ const Core = (function(){
       winterStart: isValidMonthDay(r.winterStart)?r.winterStart:def.winterStart,
       rules: normalizeRules(r.rules),
       holidays: normalizeHolidays(r.holidays),
-      activities: normalizeActivities(r.activities)
+      activities: normalizeActivities(r.activities),
+      mailSubject: normalizeText(r.mailSubject,150,def.mailSubject).replace(/\s+/g,' '),
+      mailBody: normalizeText(r.mailBody,2000,def.mailBody)
     };
     if(Array.isArray(d.shifts)){ const seen={}; n.shifts=d.shifts.map(normalizeShift).filter(function(p){ if(!p||seen[p.id]) return false; seen[p.id]=1; return true; }).slice(0,20); }
     const ids={}; n.shifts.forEach(function(p){ids[p.id]=1;});
@@ -1190,26 +1202,19 @@ const Core = (function(){
   // au plus avail (ses dimanches du mois à partir de sa date de prise en compte).
   function sundaysRequired(s,m,avail){ return s.manager?0:Math.min(s.sundaysOffPerMonth,avail); }
 
-  // ----- Activités ouvertes au plus N jours d'affilée (Réglages > Activités) -----
-  // Une activité est OUVERTE un jour où au moins une personne est placée sur l'un de ses créneaux ; FERMÉE sinon (un jour
-  // sans créneau de cette activité, par exemple un jour férié où elle est fermée, compte comme fermé).
-  // runLimits(data) : activités limitées [{key (nameKey), label, max}].
-  // Le libellé est celui des créneaux (activitiesOf), tel qu'il est saisi.
-  function runLimits(data){
-    const lab={}; activitiesOf(data).forEach(function(a){ lab[a.key]=a.label; });
-    return (data.settings.activities||[]).filter(function(a){ return a.maxRun>0; }).map(function(a){ const k=nameKey(a.activity); return {key:k, label:lab[k]||a.activity, max:a.maxRun}; });
-  }
-  // openDaysOf(data, om, key, asg) : { date : 1 } jours du mois om où l'activité key est ouverte dans le planning asg
-  // (par défaut, le planning enregistré de ce mois).
-  function openDaysOf(data,om,key,asg){
-    const res={}; asg=asg||(data.schedules[om]?data.schedules[om].assignments:{});
-    monthSlots(data,om).forEach(function(sl){ if(sl.activityKey===key&&(asg[sl.key]||[]).some(function(id){ return !!findEmployee(data,id); })) res[sl.date]=1; });
-    return res;
-  }
-  // edgeRuns(data, m, key) : jours OUVERTS D'AFFILÉE en bordure du mois m, d'après les plannings enregistrés des mois
-  // voisins : prev = jusqu'au dernier jour du mois précédent, next = à partir du 1er du mois suivant ; 0 sans planning.
-  function edgeRuns(data,m,key){
-    function run(om,ds){ if(!hasPlanning(data,om)) return 0; const o=openDaysOf(data,om,key); let n=0; while(n<ds.length&&o[ds[n]]) n++; return n; }
+  // ----- 6 jours de travail d'affilée au plus (règle « workRun ») -----
+  // workEdges(data, m) : jours TRAVAILLÉS D'AFFILÉE par chacun en bordure du mois m, d'après les plannings enregistrés des
+  // mois voisins : prev {id : jours jusqu'au dernier du mois précédent}, next {id : jours à partir du 1er du mois suivant} ;
+  // 0 sans planning voisin.
+  function workEdges(data,m){
+    function run(om,ds){
+      const res={}, on={}; data.employees.forEach(function(s){ res[s.id]=0; on[s.id]={}; });
+      if(!hasPlanning(data,om)) return res;
+      const asg=data.schedules[om].assignments;
+      monthSlots(data,om).forEach(function(sl){ (asg[sl.key]||[]).forEach(function(id){ if(on[id]) on[id][sl.date]=1; }); });
+      data.employees.forEach(function(s){ let n=0; while(n<ds.length&&on[s.id][ds[n]]) n++; res[s.id]=n; });
+      return res;
+    }
     const pm=addMonths(m,-1), nm=addMonths(m,1);
     return {prev:run(pm,monthDays(pm).reverse()), next:run(nm,monthDays(nm))};
   }
@@ -1317,11 +1322,11 @@ const Core = (function(){
   const LOG_MAX=5000;
   // SETTING_NAMES : réglages modifiables par l'opération « settings », avec leur libellé pour le journal.
   // Une clé absente de cette liste est ignorée : le fichier ne peut recevoir aucun réglage inconnu.
-  const SETTING_NAMES={title:'titre',seasonMode:'passage été / hiver',summerStart:'début de l’été',winterStart:'début de l’hiver',rules:'règles de répartition',holidays:'jours fériés',activities:'activités'};
+  const SETTING_NAMES={title:'titre',seasonMode:'passage été / hiver',summerStart:'début de l’été',winterStart:'début de l’hiver',rules:'règles de répartition',holidays:'jours fériés',activities:'activités',mailSubject:'objet du message Gmail',mailBody:'texte du message Gmail'};
   // settingText : valeur d'un réglage écrite en clair pour le journal.
   function settingText(k,v){
     if(k==='holidays') return v.map(function(h){ return frDate(h.date)+(h.name?' '+h.name:''); }).join(', ')||'aucun';
-    if(k==='activities') return v.map(function(a){ return a.activity+' ('+[a.closedOnHolidays?'fermé les jours fériés':'',a.maxRun?'ouvert '+a.maxRun+' jour'+(a.maxRun>1?'s':'')+' d’affilée au plus':''].filter(Boolean).join(', ')+')'; }).join(', ')||'aucun réglage';
+    if(k==='activities') return v.map(function(a){ return a.activity+' (fermé les jours fériés)'; }).join(', ')||'aucun réglage';
     if(k==='rules'){
       const on=v.filter(function(r){return r.on;}), off=v.filter(function(r){return !r.on;});
       return (on.map(function(r,i){ return (i+1)+'. '+ruleLabel(r.id); }).join(', ')||'aucune')+(off.length?' (non appliquées : '+off.map(function(r){return ruleLabel(r.id);}).join(', ')+')':'');
@@ -1658,16 +1663,10 @@ const Core = (function(){
     // Dimanches voisins (mois précédent et suivant déjà planifiés) : un dimanche de repos juste avant le 1er dimanche
     // du mois, ou juste après le dernier, compte pour la règle « dimanches de repos espacés ».
     const nb=neighborSundays(data,m), sunPrev=emps.map(function(s,e){ return !startIdx[e]&&!!(nb.prev&&nb.prev.off[s.id]); }), sunNext=emps.map(function(s){ return !!(nb.next&&nb.next.off[s.id]); });
-    // ACTIVITÉS OUVERTES AU PLUS N JOURS D'AFFILÉE (Réglages > Activités) : places de l'activité jour par jour (actSeats),
-    // et jours ouverts d'affilée en bordure du mois d'après les mois voisins planifiés (edgeRuns).
-    const limits=runLimits(data).map(function(L){
-      const byDay=days.map(function(){ return []; });
-      seats.forEach(function(st,n){ if(slots[st.slot].activityKey===L.key) byDay[st.d].push(n); });
-      const e=edgeRuns(data,m,L.key);
-      return {key:L.key, max:L.max, byDay:byDay, prev:e.prev, next:e.next};
-    }).filter(function(L){ return L.byDay.some(function(x){ return x.length; }); });
     // Poids des règles de répartition, selon l'ordre et les cases cochées dans Réglages (ruleWeights).
     const W=ruleWeights(R);
+    // 6 jours de travail d'affilée au plus (règle workRun) : jours déjà travaillés d'affilée en bordure du mois.
+    const we=workEdges(data,m), workPrev=emps.map(function(s){ return we.prev[s.id]; }), workNext=emps.map(function(s){ return we.next[s.id]; });
     // Paires de places qui se chevauchent le même jour (une personne ne peut pas tenir les deux).
     const pairs=[], conflicts=seats.map(function(){return [];});
     for(let i=0;i<N;i++) for(let j=i+1;j<N;j++){
@@ -1682,8 +1681,7 @@ const Core = (function(){
     //   alone ..... gérant seul sur un créneau où il ne peut pas l'être              x 1 000 000 000 000
     //   restMiss .. jours de repos hebdomadaire manquants                            x 1 000 000 000 000
     //   dayOver ... heures au-delà de 10 h dans une journée (MAX_DAY_HOURS)          x 1 000 000 000 000
-    //   runOver ... jour d'ouverture au-delà de N jours d'affilée pour une activité   x 1 000 000 000 000
-    //               « ouverte au plus N jours d'affilée » (Réglages > Activités)
+    //   workOver .. jour travaillé au-delà de 6 jours d'affilée (règle workRun cochée) x 1 000 000 000 000
     //   empty ..... créneau « Ne jamais laisser vide » sans personne                 x 500 000 000 000
     //               (au-dessus des autres créneaux indispensables : il est rempli en priorité)
     //   unfilled .. heures de créneau sous le minimum de personnes                   x 100 000 000 000
@@ -1700,7 +1698,7 @@ const Core = (function(){
     // répartition dans leur ordre, puis heures à faire, puis limiter les changements.
     function cost(A){
       hd.fill(0); wh.fill(0);
-      let overlap=0, alone=0, restMiss=0, sunMiss=0, unfilled=0, gap=0, change=0, restPair=0, sunPair=0, empty=0, dayOver=0, runOver=0, n, e, i;
+      let overlap=0, alone=0, restMiss=0, sunMiss=0, unfilled=0, gap=0, change=0, restPair=0, sunPair=0, empty=0, dayOver=0, workOver=0, n, e, i;
       for(n=0;n<N;n++){ e=A[n]; if(e<0) continue; const st=seats[n]; hd[e*D+st.d]+=st.h; wh[e*WK+st.w]+=st.h;
         if(changeCost&&!st.frozen&&refSlot[st.slot].indexOf(e)<0) change++; }
       for(n=0;n<pairs.length;n+=2){ e=A[pairs[n]]; if(e>=0&&e===A[pairs[n+1]]) overlap++; }
@@ -1710,16 +1708,6 @@ const Core = (function(){
         if(c<sl.min) unfilled+=(sl.min-c)*sl.hours;
         if(boss&&!c) alone++;
         if(sl.neverEmpty&&!c&&!boss&&!seats[ss[0]].frozen) empty++;
-      }
-      // Activité ouverte (au moins une personne sur l'un de ses créneaux) plus de N jours d'affilée, jours voisins compris.
-      for(let li=0;li<limits.length;li++){
-        const L=limits[li]; let run=L.prev;
-        for(i=0;i<D;i++){
-          const ss=L.byDay[i]; let open=false;
-          for(n=0;n<ss.length;n++) if(A[ss[n]]>=0){ open=true; break; }
-          if(open){ run++; if(run>L.max) runOver++; } else run=0;
-        }
-        for(i=0;i<L.next;i++){ run++; if(run>L.max) runOver++; }
       }
       for(e=0;e<E;e++){
         const s0=startIdx[e];
@@ -1734,6 +1722,12 @@ const Core = (function(){
         if(W.sundaySpread){ let prev=sunPrev[e], any=false; for(i=0;i<sundays.length;i++){ if(sundays[i]<s0) continue; any=true; const off=hd[e*D+sundays[i]]===0; if(off&&prev) sunPair++; prev=off; } if(any&&prev&&sunNext[e]) sunPair++; }
         if(W.restPair&&D-s0>=2){ let ok=false; for(let d=s0;d+1<D;d++) if(hd[e*D+d]===0&&hd[e*D+d+1]===0){ ok=true; break; } if(!ok) restPair++; }
         for(i=0;i<D;i++){ const x=hd[e*D+i]-MAX_DAY_HOURS; if(x>1e-9) dayOver+=x; }
+        // Jours travaillés d'affilée au-delà de 6, mois voisins planifiés compris.
+        if(W.workRun){
+          let run=workPrev[e];
+          for(i=0;i<D;i++){ if(hd[e*D+i]>0){ run++; if(run>MAX_WORK_DAYS) workOver++; } else run=0; }
+          for(i=0;i<workNext[e];i++){ run++; if(run>MAX_WORK_DAYS) workOver++; }
+        }
         let tot=0;
         for(let wi=0;wi<WK;wi++){
           tot+=wh[e*WK+wi];
@@ -1742,7 +1736,7 @@ const Core = (function(){
         }
         const g=tot-T[e]; gap+=g<0?-2*g:g;
       }
-      return overlap*1e13+alone*1e12+restMiss*1e12+dayOver*1e12+runOver*1e12+empty*5e11+unfilled*1e11+sunMiss*W.sundaysOff+restPair*W.restPair+sunPair*W.sundaySpread+gap*1e4+changeCost*change;
+      return overlap*1e13+alone*1e12+restMiss*1e12+dayOver*1e12+workOver*1e12+empty*5e11+unfilled*1e11+sunMiss*W.sundaysOff+restPair*W.restPair+sunPair*W.sundaySpread+gap*1e4+changeCost*change;
     }
     const t0=Date.now();
     // Garde-fou de durée : au-delà de 3 fois le budget, l'amélioration en cours s'arrête.
@@ -1765,23 +1759,11 @@ const Core = (function(){
       // jours travaillés de la semaine et dimanches travaillés.
       function add(n,e){ const st=seats[n]; if(h[e*D+st.d]===0){ wdays[e*WK+st.w]++; if(sundays.indexOf(st.d)>=0) sunWork[e]++; } h[e*D+st.d]+=st.h; w[e*WK+st.w]+=st.h; mon[e]+=st.h; }
       for(let n=0;n<N;n++) if(A[n]>=0) add(n,A[n]);
-      // JOURS DE FERMETURE des activités « ouvertes au plus N jours d'affilée » : choisis avant de remplir les places.
-      // Un jour déjà ouvert (place figée ou reprise) le reste ; un jour à remplir est fermé quand l'ouvrir ferait dépasser
-      // N jours d'affilée (jours ouverts qui suivent compris), parfois un peu plus tôt (au hasard) pour varier les essais.
-      // Ses places sont alors laissées vides pendant la construction ; la recherche locale peut ensuite déplacer la fermeture.
-      const closed=new Uint8Array(N);
-      limits.forEach(function(L){
-        function isOpen(i){ return L.byDay[i].some(function(n){ return A[n]>=0; }); }
-        let run=L.prev;
-        for(let i=0;i<D;i++){
-          const ss=L.byDay[i];
-          if(!ss.length){ run=0; continue; }
-          if(isOpen(i)){ run++; continue; }
-          let ahead=0, j=i+1; while(j<D&&L.byDay[j].length&&isOpen(j)){ ahead++; j++; } if(j===D) ahead+=L.next;
-          if(run+1+ahead>L.max||(run>=Math.max(1,L.max-2)&&rng()<0.25)){ ss.forEach(function(n){ closed[n]=1; }); run=0; }
-          else run++;
-        }
-      });
+      // runWith(e, d) : jours travaillés d'affilée par e si elle travaille aussi le jour d (mois voisins compris).
+      function runWith(e,d){
+        let a=d-1, b=d+1; while(a>=0&&h[e*D+a]>0) a--; while(b<D&&h[e*D+b]>0) b++;
+        return b-a-1+(a<0?workPrev[e]:0)+(b===D?workNext[e]:0);
+      }
       // relax : 0 = toutes les limites ; 1 = heures mensuelles dépassables. Le maximum par jour (10 h) ne se lève jamais.
       function canTake(n,e,relax){
         const st=seats[n];
@@ -1794,6 +1776,8 @@ const Core = (function(){
           if(wdays[e*WK+st.w]+1>avail[e*WK+st.w]-restReq[e*WK+st.w]) return false;
           // Dimanches de repos (règle cochée) : la construction ne les entame jamais.
           if(W.sundaysOff&&sundays.indexOf(st.d)>=0&&sunWork[e]+1>sunAvail[e]-sundayReq[e]) return false;
+          // 6 jours d'affilée au plus (règle cochée) : jamais dépassés non plus.
+          if(W.workRun&&runWith(e,st.d)>MAX_WORK_DAYS) return false;
         }
         return true;
       }
@@ -1810,7 +1794,7 @@ const Core = (function(){
       });
       need.sort(function(x,y){return (x.p-y.p)||(x.c-y.c)||(x.r-y.r);});
       need.forEach(function(q){
-        const sl=slots[q.si], n=seatsOfSlot[q.si].filter(function(x){return A[x]<0&&!seats[x].frozen&&!closed[x];})[0]; if(n==null) return;
+        const sl=slots[q.si], n=seatsOfSlot[q.si].filter(function(x){return A[x]<0&&!seats[x].frozen;})[0]; if(n==null) return;
         let best=-1, bs=Infinity;
         for(let pass=0;pass<2&&best<0;pass++) for(let e=0;e<E;e++){
           if(sl.noBossAlone&&isBoss[e]) continue;
@@ -1824,7 +1808,7 @@ const Core = (function(){
         if(best>=0){ A[n]=best; add(n,best); }
       });
       // Places facultatives : pour compléter les heures des personnes qui en manquent.
-      const extra=[]; for(let n=0;n<N;n++) if(!seats[n].frozen&&A[n]<0&&!closed[n]) extra.push({n:n,r:rng()});
+      const extra=[]; for(let n=0;n<N;n++) if(!seats[n].frozen&&A[n]<0) extra.push({n:n,r:rng()});
       extra.sort(function(x,y){return x.r-y.r;});
       extra.forEach(function(q){
         const n=q.n, st=seats[n]; let best=-1, bs=0;
@@ -1949,13 +1933,9 @@ const Core = (function(){
                 worked:0,leaveHours:0,leaveCounted:0,leaveDays:monthDays(m).filter(function(d){return onLeave(s,d)&&started(s,d);})};
       stats[s.id]=st; rows.push(st);
     });
-    // FERMETURES (Réglages > Activités) : closures {date : [activités fermées ce jour-là]} pour l'affichage, et
-    // closedSlot {clé de créneau : 1} : créneaux d'une activité fermée ce jour-là, qui ne sont pas signalés vides.
-    //   jour férié ... activité « fermée les jours fériés » qui aurait eu un créneau ce jour-là ;
-    //   limite ....... activité « ouverte au plus N jours d'affilée » sans personne un jour qui coupe une série :
-    //                  sans cette fermeture, elle aurait été ouverte plus de N jours de suite (jours voisins compris).
-    //                  Une série plus longue que N est signalée (alerte actrun).
-    const closures={}, closedSlot={};
+    // FERMETURES (Réglages > Activités) : closures {date : [activités fermées ce jour-là]} pour l'affichage : activité
+    // « fermée les jours fériés » qui aurait eu un créneau ce jour-là.
+    const closures={}, edges=workEdges(data,m);
     function closeOn(d,label){ const l=closures[d]||(closures[d]=[]); if(l.indexOf(label)<0) l.push(label); }
     const actLabel={}; activitiesOf(data).forEach(function(a){ actLabel[a.key]=a.label; });
     (R.activities||[]).forEach(function(a){
@@ -1965,27 +1945,6 @@ const Core = (function(){
         if(!holidayOf(data,d)) return;
         const season=seasonOf(R,d);
         if(data.shifts.some(function(p){ return nameKey(p.activity)===k&&p.days.indexOf(weekday(d))>=0&&spanHours(p[season]); })) closeOn(d,actLabel[k]||a.activity);
-      });
-    });
-    runLimits(data).forEach(function(L){
-      const has={}; slots.forEach(function(sl){ if(sl.activityKey===L.key) has[sl.date]=1; });
-      if(!Object.keys(has).length) return;
-      const open=openDaysOf(data,m,L.key,asg), e=edgeRuns(data,m,L.key), D=allDays.length, before=[], after=[];
-      let r=e.prev; for(let i=0;i<D;i++){ before[i]=r; r=open[allDays[i]]?r+1:0; }
-      r=e.next; for(let i=D-1;i>=0;i--){ after[i]=r; r=open[allDays[i]]?r+1:0; }
-      for(let i=0;i<D;){
-        if(!open[allDays[i]]){ i++; continue; }
-        let j=i; while(j+1<D&&open[allDays[j+1]]) j++;
-        const len=before[i]+(j-i+1)+after[j];
-        if(len>L.max){ const a=addDays(allDays[i],-before[i]), b=addDays(allDays[j],after[j]);
-          alerts.push({type:'actrun',date:allDays[i],msg:L.label+' : ouvert '+len+' jours d’affilée, du '+dayLabel(a)+(a.slice(0,7)!==m?' '+a.slice(0,4):'')+' au '+dayLabel(b)+(b.slice(0,7)!==m?' '+b.slice(0,4):'')+' ('+plural(L.max,'jour')+' d’affilée au plus, Réglages > Activités)'}); }
-        i=j+1;
-      }
-      allDays.forEach(function(d,i){
-        if(!has[d]||open[d]||before[i]+1+after[i]<=L.max) return;
-        closeOn(d,L.label);
-        // La fermeture voulue l'emporte sur « Ne jamais laisser vide » (réglage pensé pour l'absence du gérant).
-        slots.forEach(function(sl){ if(sl.date===d&&sl.activityKey===L.key) closedSlot[sl.key]=1; });
       });
     });
     let needTotal=0, uncovered=0;
@@ -2010,8 +1969,7 @@ const Core = (function(){
       });
       filled[sl.key]=n;
       const missing=Math.max(0,sl.min-c);
-      // Activité fermée ce jour-là (limite de jours d'affilée) : le créneau vide n'est pas un manque.
-      if(!past&&!closedSlot[sl.key]){
+      if(!past){
         uncovered+=missing*sl.hours;
         if(sl.neverEmpty&&!n){
           const why=emptyReason(data,sl);
@@ -2085,14 +2043,23 @@ const Core = (function(){
         let ok=false; for(let i=0;i+1<myDays.length&&!ok;i++) if(!st.days[myDays[i]]&&!st.days[myDays[i+1]]) ok=true;
         if(!ok) alerts.push({type:'restpair',date:m+'-01',msg:st.name+' : jamais 2 jours de repos d’affilée en '+monthLabel(m)});
       }
+      // 6 jours de travail d'affilée au plus : une alerte par série trop longue, jours des mois voisins compris.
+      if(!st.boss&&W.workRun) for(let i=0;i<allDays.length;){
+        if(!st.days[allDays[i]]){ i++; continue; }
+        let j=i; while(j+1<allDays.length&&st.days[allDays[j+1]]) j++;
+        const pre=i===0?edges.prev[st.id]:0, post=j===allDays.length-1?edges.next[st.id]:0, len=pre+(j-i+1)+post;
+        if(len>MAX_WORK_DAYS){ const a=addDays(allDays[i],-pre), b=addDays(allDays[j],post);
+          alerts.push({type:'workrun',date:allDays[i],msg:st.name+' : '+len+' jours de travail d’affilée, du '+dayLabel(a)+(a.slice(0,4)!==m.slice(0,4)?' '+a.slice(0,4):'')+' au '+dayLabel(b)+(b.slice(0,4)!==m.slice(0,4)?' '+b.slice(0,4):'')+' ('+MAX_WORK_DAYS+' au plus sans jour de repos)'}); }
+        i=j+1;
+      }
       if(st.remaining<-0.01) alerts.push({type:'monthmax',date:m+'-01',msg:st.name+' : '+hoursText(-st.remaining)+' en surplus en '+monthLabel(m)+' ('+hoursText(st.planned)+' planifiées pour '+hoursText(st.goal)+' à faire)'});
     });
-    const order={overlap:0,empty:1,alone:2,leave:3,ineligible:4,duplicate:5,toomany:6,rest:7,actrun:8,sunday:9,uncovered:10,daymax:11,monthmax:12,restpair:13,sunpair:14};
+    const order={overlap:0,empty:1,alone:2,leave:3,ineligible:4,duplicate:5,toomany:6,rest:7,workrun:8,sunday:9,uncovered:10,daymax:11,monthmax:12,restpair:13,sunpair:14};
     alerts.sort(function(a,b){return (order[a.type]-order[b.type])||(a.date<b.date?-1:a.date>b.date?1:0);});
     let contractTotal=0, plannedTotal=0, remainingContract=0, overtime=0;
     rows.forEach(function(st){ if(st.boss||st.notYet) return; contractTotal+=st.target; plannedTotal+=st.planned; if(st.remaining>0) remainingContract+=st.remaining; else overtime-=st.remaining; });
     return {month:m, activities:acts, slots:slots, weeks:rules, stats:rows, alerts:alerts, filled:filled, needTotal:round2(needTotal), uncovered:round2(uncovered),
-            neverEmptyMissing:neverEmptyMissing, closures:closures, closedSlot:closedSlot,
+            neverEmptyMissing:neverEmptyMissing, closures:closures,
             contractTotal:round2(contractTotal), plannedTotal:round2(plannedTotal), remainingContract:round2(remainingContract), overtime:round2(overtime)};
   }
   // emptyReason(data, sl, short) : pourquoi un créneau « Ne jamais laisser vide » n'a personne, en clair (alerte du
@@ -2139,11 +2106,11 @@ const Core = (function(){
     parseTime:parseTime, isValidTime:isValidTime, timeLabel:timeLabel, rangeLabel:rangeLabel, spanHours:spanHours, hoursText:hoursText, signedHours:signedHours, shiftLabel:shiftLabel,
     RULES:RULES, normalizeRules:normalizeRules, ruleWeights:ruleWeights,
     isValidated:isValidated, carryBefore:carryBefore, overtimeHistory:overtimeHistory, planBlocker:planBlocker, targetOf:targetOf, neighborSundays:neighborSundays, normalizeEmail:normalizeEmail, leavePeriod:leavePeriod, leaveBalance:leaveBalance,
-    leaveConflicts:leaveConflicts, holidayOf:holidayOf, normalizeActivities:normalizeActivities, activitySetting:activitySetting, closedOnHoliday:closedOnHoliday, MAX_RUN:MAX_RUN,
-    started:started, contractOf:contractOf, runLimits:runLimits, leaveCounts:leaveCounts, relayOpen:relayOpen, normalizeHolidays:normalizeHolidays,
+    leaveConflicts:leaveConflicts, holidayOf:holidayOf, normalizeActivities:normalizeActivities, activitySetting:activitySetting, closedOnHoliday:closedOnHoliday,
+    started:started, contractOf:contractOf, workEdges:workEdges, mailText:mailText, normalizeText:normalizeText, DEFAULT_MAIL_SUBJECT:DEFAULT_MAIL_SUBJECT, DEFAULT_MAIL_BODY:DEFAULT_MAIL_BODY, leaveCounts:leaveCounts, relayOpen:relayOpen, normalizeHolidays:normalizeHolidays,
     lastSunday:lastSunday, isSummer:isSummer, seasonOf:seasonOf, weeklyNeed:weeklyNeed,
     newData:newData, fromLegacy:fromLegacy, activitiesOf:activitiesOf, normalize:normalize, normalizeShift:normalizeShift, serialize:serialize,
-    MAX_DAY_HOURS:MAX_DAY_HOURS, findEmployee:findEmployee, findShift:findShift, canWork:canWork, hasShift:hasShift, managerPresent:managerPresent, onLeave:onLeave, isBlocked:isBlocked, blockedOn:blockedOn, isAway:isAway, leaveDayHours:leaveDayHours, splitNames:splitNames, nameKey:nameKey, applyOp:applyOp,
+    MAX_DAY_HOURS:MAX_DAY_HOURS, MAX_WORK_DAYS:MAX_WORK_DAYS, findEmployee:findEmployee, findShift:findShift, canWork:canWork, hasShift:hasShift, managerPresent:managerPresent, onLeave:onLeave, isBlocked:isBlocked, blockedOn:blockedOn, isAway:isAway, leaveDayHours:leaveDayHours, splitNames:splitNames, nameKey:nameKey, applyOp:applyOp,
     monthSlots:monthSlots, hasPlanning:hasPlanning, weeksOfMonth:weeksOfMonth, weekLabel:weekLabel, weekRules:weekRules, sundaysOf:sundaysOf,
     Store:Store, propose:propose, analyze:analyze, LOG_FILE:LOG_FILE, logLine:logLine};
 })();
@@ -2583,15 +2550,20 @@ function printTitle(){
   const act=f&&f.activity!=='*'?C.activitiesOf(S.data).filter(function(a){return a.key===f.activity;})[0]:null;
   return 'Planning'+(s?' '+s.name:'')+(act?' '+act.label:'')+' - '+C.monthLabel(S.month);
 }
-// printPage : imprime le calendrier affiché (A4 paysage, une page) : global, ou filtré (planning individuel).
-// after : appelé à la fermeture de la fenêtre d'impression.
-function printPage(titleText,after){
-  updatePrintDates();
-  printWithTitle(titleText||printTitle(),null,after);
+// openPdf : IMPRESSION DU PLANNING affiché (global, ou individuel filtré). Le document est exactement celui qui part par
+// Gmail (planningPdf) : il s'ouvre dans un nouvel onglet, d'où Chrome l'imprime ou l'enregistre. S'il bloque l'onglet,
+// le fichier est téléchargé.
+function openPdf(){
+  const title=printTitle(); let pdf;
+  try{ pdf=planningPdf(title); }catch(e){ showError('Le PDF n’a pas pu être fabriqué',e); return; }
+  const url=URL.createObjectURL(new Blob([pdf],{type:'application/pdf'}));
+  if(!window.open(url,'_blank')){ URL.revokeObjectURL(url); downloadFile(fileName(title)+'.pdf',pdf,'application/pdf'); return; }
+  // L'adresse temporaire reste valable le temps de lire et d'imprimer le document.
+  setTimeout(function(){ URL.revokeObjectURL(url); },10*60*1000);
 }
 // gmailUrl : SEULE ADRESSE EXTERNE de la page. Rédaction d'un message Gmail (dans le navigateur), prérempli :
 // destinataires, objet, texte. Ouverte seulement au clic du gérant, dans un nouvel onglet. Elle ne contient que des
-// textes fixes, le nom du mois et les adresses e-mail saisies dans l'onglet Équipe : ni nom, ni heure, ni planning.
+// l'objet et le texte saisis dans Réglages, le nom du mois et les adresses e-mail de l'onglet Équipe : aucun planning.
 // GMAIL NE PERMET PAS DE JOINDRE UN FICHIER DEPUIS UNE ADRESSE : le PDF est téléchargé, puis glissé dans le message.
 function gmailUrl(to,subject,body){ return 'https://mail.google.com/mail/?view=cm&fs=1'+(to.length?'&to='+encodeURIComponent(to.join(',')):'')+'&su='+encodeURIComponent(subject)+'&body='+encodeURIComponent(body); }
 // mailRecipients : adresses des destinataires : la personne du planning individuel, ou tous les salariés (sans le
@@ -2608,9 +2580,8 @@ function fileName(t){ return String(t).replace(/[\\\/:*?"<>|]+/g,'-').replace(/\
 //   2. Gmail s'ouvre dans un nouvel onglet, sur un message prérempli (destinataires, objet, texte) ;
 //   3. un bandeau dit « Le fichier a été téléchargé, glissez-le dans le mail ».
 function startMail(individual){
-  const title=printTitle(), month=C.monthLabel(S.month), r=mailRecipients(individual), file=fileName(title)+'.pdf';
-  const subject=(individual?'Votre planning de ':'Planning de ')+month;
-  const body='Bonjour,\n\nVous trouverez ci-joint '+(individual?'votre planning':'le planning')+' de '+month+'.\n\nBonne journée.';
+  const title=printTitle(), r=mailRecipients(individual), file=fileName(title)+'.pdf';
+  const subject=C.mailText(S.data.settings.mailSubject,S.month), body=C.mailText(S.data.settings.mailBody,S.month);
   let pdf;
   try{ pdf=planningPdf(title); }catch(e){ showError('Le PDF n’a pas pu être fabriqué',e); return; }
   downloadFile(file,pdf,'application/pdf');
@@ -3040,7 +3011,7 @@ function lockButton(draft,savedExists,validated){
 }
 // calTools : boutons placés juste au-dessus du calendrier : impression du planning global et envoi par Gmail.
 function calTools(draft){
-  return '<div class="cal-tools no-print">'+button('print','print','Imprimer le planning global','sec',{title:'Imprimer le calendrier du mois de toute l’équipe, ou l’enregistrer en PDF'})+
+  return '<div class="cal-tools no-print">'+button('print','print','Imprimer le planning global','sec',{disabled:draft||!C.hasPlanning(S.data,S.month),title:draft?'Enregistrez d’abord le brouillon':'Ouvre le planning du mois de toute l’équipe en PDF, à imprimer ou à enregistrer : le même document que celui envoyé par Gmail'})+
     button('mail','mail','Envoyer par Gmail','sec',{id:'global',disabled:draft,title:draft?'Enregistrez d’abord le brouillon':'Télécharge le planning en PDF (dossier Téléchargements) et ouvre Gmail sur un message prérempli : il reste à y glisser le fichier'})+'</div>';
 }
 // mailBanner : après « Envoyer par Gmail » : « Le fichier a été téléchargé, glissez-le dans le mail », avec un lien pour
@@ -3089,7 +3060,7 @@ function absentBanner(m,conf){
   return '<div class="banner caution no-print">'+ico('alert')+'<div><b>Congé ou indisponibilité posé sur le planning enregistré :</b> '+esc(txt)+'. Re-générez le planning pour en tenir compte.</div></div>';
 }
 // SEVERE : alertes qui demandent confirmation avant d'enregistrer un planning (règles absolues).
-const SEVERE=['overlap','empty','alone','ineligible','duplicate','toomany','rest','actrun','sunday','daymax'];
+const SEVERE=['overlap','empty','alone','ineligible','duplicate','toomany','rest','workrun','sunday','daymax'];
 function severeAlerts(summary){ return summary.alerts.filter(function(x){return SEVERE.indexOf(x.type)>=0;}); }
 // confirmSevere : vrai si rien de grave, ou si le gérant confirme malgré les points listés.
 function confirmSevere(summary){
@@ -3265,11 +3236,7 @@ function slotView(sl,asg,summary,past,editing){
   // why : créneau « Ne jamais laisser vide » resté sans personne (jour à venir) : toujours affiché, en rouge, expliqué.
   const why=summary.neverEmptyMissing[sl.key];
   let c=0; ids.forEach(function(id){ if(!(sl.noBossAlone&&C.findEmployee(S.data,id).manager)) c++; });
-  // Activité fermée ce jour-là (Réglages > Activités, jours d'affilée) : le créneau vide n'est pas un manque, et il est
-  // masqué hors modification (la case porte « Fermé : … »).
-  const closed=!!(summary.closedSlot&&summary.closedSlot[sl.key]);
-  const missing=closed?0:Math.max(0,sl.min-c);
-  if(!ids.length&&closed&&!editing) return null;
+  const missing=Math.max(0,sl.min-c);
   if(!ids.length&&!why){
     // Créneau facultatif, vide, que personne de l'équipe ne peut tenir ce jour-là (ex. magasin le mercredi) : masqué.
     if(!sl.min&&!S.data.employees.some(function(s){return C.canWork(s,sl.shift,sl.date);})) return null;
@@ -3317,7 +3284,7 @@ function dayCell(d,slots,summary,asg,editing,modified,locks,todayIso,wi,filter){
     body+='<div class="block-line" style="--h:'+hueOf(s.id)+'" title="'+esc(s.name)+' indisponible : '+esc(b.join(', '))+' (hors congés : non décompté)">Indispo · '+esc(firstName(s))+' : '+esc(b.join(', '))+'</div>';
   });
   // Jour férié (Réglages) : affiché en tête de la case.
-  // Activités fermées ce jour-là (jour férié, ou limite de jours d'affilée : Réglages > Activités).
+  // Activités fermées ce jour-là (jour férié : Réglages > Activités).
   const shut=summary.closures&&summary.closures[d];
   if(shut&&shut.length) body='<div class="closed-line" title="Activité fermée ce jour-là (Réglages > Activités)">Fermé : '+esc(shut.join(', '))+'</div>'+body;
   const hol=C.holidayOf(S.data,d);
@@ -3523,7 +3490,7 @@ function settingsView(){
     '<label class="field"><span>Début de l’été (si dates fixes)</span><input type="text" id="setting-summer" data-keep value="'+esc(md(R.summerStart))+'" placeholder="JJ/MM" inputmode="numeric"></label>'+
     '<label class="field"><span>Début de l’hiver (si dates fixes)</span><input type="text" id="setting-winter" data-keep value="'+esc(md(R.winterStart))+'" placeholder="JJ/MM" inputmode="numeric"></label>'+
     '</div><p class="help">Un salarié ne travaille jamais plus de '+C.MAX_DAY_HOURS+' h dans une journée (tous créneaux compris) : la génération ne dépasse jamais cette durée, et un dépassement fait à la main est signalé en rouge. Au changement d’heure, les horaires d’été vont de fin mars à fin octobre. Les jours de repos se règlent pour chaque personne dans l’onglet « Équipe ».</p></div>';
-  h+=rulesCard()+holidaysCard()+activitiesCard(draft);
+  h+=rulesCard()+holidaysCard()+activitiesCard(draft)+mailCard();
   if(!S.data.shifts.length) h+='<div class="banner info">'+ico('cal')+'<div><b>Première mise en place : saisissez vos créneaux de travail.</b>'+
     '<ol class="setup-steps"><li>Cliquez sur « Ajouter un créneau » autant de fois que nécessaire, puis remplissez chaque ligne : activité, jours, horaires d’hiver et d’été, nombre de personnes.</li>'+
     '<li>Cliquez sur « Enregistrer les réglages ».</li><li>Saisissez ensuite votre équipe dans l’onglet « Équipe ».</li></ol></div></div>';
@@ -3569,7 +3536,7 @@ function settingsView(){
 function rulesCard(){
   const list=getRulesDraft(), dirty=rulesDirty();
   let h='<div class="card"><h2>Règles de répartition'+(dirty?' <span class="tag tag-warn">modifications non enregistrées</span>':'')+'</h2>'+
-    '<p class="help"><b>Toujours respectées</b> : chacun sur ses créneaux et ses jours, jamais sur deux créneaux à la fois, jamais un jour de congé, gérant jamais seul là où c’est demandé, jours de repos par semaine, activité jamais ouverte plus de jours d’affilée que la limite de la carte « Activités ». Puis les créneaux indispensables sont tenus.</p>'+
+    '<p class="help"><b>Toujours respectées</b> : chacun sur ses créneaux et ses jours, jamais sur deux créneaux à la fois, jamais un jour de congé, gérant jamais seul là où c’est demandé, jours de repos par semaine. Puis les créneaux indispensables sont tenus.</p>'+
     '<p class="help"><b>Ensuite, les règles cochées ci-dessous, de la plus importante à la moins importante</b>, puis les heures à faire du mois. Faites glisser une règle pour changer son rang (ou utilisez les flèches). Chaque règle compte dix fois plus que la suivante : elle n’est sacrifiée à une règle plus bas que si c’est impossible autrement. Une règle décochée n’est pas appliquée.</p>'+
     '<ol class="rules">';
   list.forEach(function(r,i){
@@ -3598,23 +3565,29 @@ function holidaysCard(){
   return h+'<div class="actions" style="margin:12px 0 0">'+button('holiday-add','plus','Ajouter un jour férié','sec')+'</div></div>';
 }
 // activitiesCard : Réglages > Activités. Une ligne par activité des créneaux (copie de travail des créneaux, draft) :
-// « Fermé les jours fériés » et « Ouvert au plus … jours d'affilée » (vide = sans limite). Copie de travail S.actDraft,
-// enregistrée avec « Enregistrer les réglages ». Une activité renommée perd ses réglages : à refaire sur la nouvelle.
+// « Fermé les jours fériés ». Copie de travail S.actDraft, enregistrée avec « Enregistrer les réglages ». Une activité renommée perd ses réglages : à refaire sur la nouvelle.
 function activitiesCard(draft){
   const list=getActDraft(), dirty=actDirty(), seen={}, acts=[];
   draft.forEach(function(p){ const n=String(p.activity||'').trim().replace(/\s+/g,' '), k=C.nameKey(n); if(n&&!seen[k]){ seen[k]=1; acts.push(n); } });
-  function cur(n){ const k=C.nameKey(n); return list.filter(function(a){ return C.nameKey(a.activity)===k; })[0]||{activity:n,closedOnHolidays:false,maxRun:0}; }
+  function cur(n){ const k=C.nameKey(n); return list.filter(function(a){ return C.nameKey(a.activity)===k; })[0]||{activity:n,closedOnHolidays:false}; }
   let h='<div class="card"><h2>Activités'+(dirty?' <span class="tag tag-warn">modifications non enregistrées</span>':'')+'</h2>'+
-    '<p class="help">Pour chaque activité saisie dans les créneaux ci-dessous. <b>Fermé les jours fériés</b> : ses créneaux n’existent pas les jours fériés saisis plus haut (ils n’apparaissent pas au planning et ne sont pas à tenir). <b>Ouvert au plus … jours d’affilée</b> : la génération ferme l’activité un jour (personne sur ses créneaux) avant que ce nombre soit dépassé, en tenant compte des mois voisins déjà planifiés ; le jour de fermeture est affiché « Fermé » et n’est pas signalé comme un créneau vide. Laisser vide : pas de limite.</p>';
+    '<p class="help">Pour chaque activité saisie dans les créneaux ci-dessous. <b>Fermé les jours fériés</b> : ses créneaux n’existent pas les jours fériés saisis plus haut (ils n’apparaissent pas au planning et ne sont pas à tenir).</p>';
   if(!acts.length) return h+'<p class="help"><i>Aucune activité : ajoutez d’abord des créneaux.</i></p></div>';
-  h+='<div class="scroll"><table class="shifts"><thead><tr><th>Activité</th><th class="center">Fermé les jours fériés</th><th>Ouvert au plus</th></tr></thead><tbody>';
+  h+='<div class="scroll"><table class="shifts"><thead><tr><th>Activité</th><th class="center">Fermé les jours fériés</th></tr></thead><tbody>';
   acts.forEach(function(n,i){
     const a=cur(n);
     h+='<tr><td><b>'+esc(n)+'</b></td>'+
       '<td class="center"><input type="checkbox" id="act-'+i+'-hol" data-change="activity" data-name="'+esc(n)+'" data-f="closedOnHolidays"'+(a.closedOnHolidays?' checked':'')+' aria-label="'+esc(n)+' : fermé les jours fériés"></td>'+
-      '<td><input type="number" id="act-'+i+'-run" data-change="activity" data-name="'+esc(n)+'" data-f="maxRun" min="1" max="'+C.MAX_RUN+'" step="1" value="'+(a.maxRun||'')+'" placeholder="sans limite" style="width:7em" aria-label="'+esc(n)+' : ouvert au plus, en jours d’affilée"> <span class="help">jours d’affilée</span></td></tr>';
+      '</tr>';
   });
   return h+'</tbody></table></div></div>';
+}
+// mailCard : Réglages > Message Gmail : objet et texte proposés à l'envoi d'un planning. {mois} y devient le mois affiché.
+function mailCard(){
+  const R=S.data.settings;
+  return '<div class="card"><h2>Message Gmail</h2><p class="help">Objet et texte du message ouvert par « Envoyer par Gmail » ; vous pouvez encore les changer dans Gmail avant l’envoi. <b>{mois}</b> est remplacé par le mois du planning, par exemple « janvier 2027 ». Laissé vide, un champ reprend le texte d’origine.</p>'+
+    '<label class="field"><span>Objet</span><input type="text" id="setting-mail-subject" data-keep maxlength="150" value="'+esc(R.mailSubject)+'" style="width:100%"></label>'+
+    '<label class="field" style="margin-top:10px"><span>Texte</span><textarea id="setting-mail-body" data-keep maxlength="2000" rows="7" style="width:100%">'+esc(R.mailBody)+'</textarea></label></div>';
 }
 // moveRule : déplace la règle n°from au rang to (copie de travail ; enregistrée avec « Enregistrer les réglages »).
 function moveRule(from,to){
@@ -3757,7 +3730,9 @@ const actions={
       title:document.getElementById('setting-title').value.trim()||'Planning',
       seasonMode:document.getElementById('setting-season').value==='dates'?'dates':'clock',
       summerStart:toMd(document.getElementById('setting-summer').value),
-      winterStart:toMd(document.getElementById('setting-winter').value)
+      winterStart:toMd(document.getElementById('setting-winter').value),
+      mailSubject:C.normalizeText(document.getElementById('setting-mail-subject').value,150,C.DEFAULT_MAIL_SUBJECT).replace(/\s+/g,' '),
+      mailBody:C.normalizeText(document.getElementById('setting-mail-body').value,2000,C.DEFAULT_MAIL_BODY)
     };
     if(!v.summerStart||!v.winterStart) errors.push('les dates de début de l’été et de l’hiver doivent être au format JJ/MM (par exemple 01/04)');
     else if(v.summerStart===v.winterStart) errors.push('le début de l’été et le début de l’hiver doivent être différents');
@@ -3780,10 +3755,9 @@ const actions={
       else if(holSeen[x.date]) errors.push('jour férié du '+C.frDate(x.date)+' saisi deux fois');
       holSeen[x.date]=1;
     });
-    // Activités : nombre de jours d'affilée entier de 1 à 31 (vide : sans limite). Seules les activités des créneaux sont gardées.
+    // Activités : seules les activités des créneaux sont gardées.
     const actKeys={}; d.forEach(function(p){ actKeys[C.nameKey(p.activity)]=1; });
     const acts=getActDraft().filter(function(a){ return actKeys[C.nameKey(a.activity)]; });
-    acts.forEach(function(a){ if(a.maxRun&&!(Number.isInteger(a.maxRun)&&a.maxRun>=1&&a.maxRun<=C.MAX_RUN)) errors.push(a.activity+' : « ouvert au plus » doit être un nombre entier de jours entre 1 et '+C.MAX_RUN+' (ou vide, sans limite)'); });
     if(dirty){ const seenLabel={}; d.forEach(function(p){ const k=C.nameKey(C.shiftLabel(p)); if(String(p.activity).trim()&&seenLabel[k]) errors.push(C.shiftLabel(p).trim()+' : deux créneaux ont la même activité et les mêmes horaires d’hiver'); seenLabel[k]=1; }); }
     if(errors.length){ alert('Rien n’a été enregistré :\n- '+errors.join('\n- ')); return; }
     v.rules=C.clone(getRulesDraft());
@@ -3894,8 +3868,8 @@ const actions={
   },
   // clear-schedule : efface le planning du mois, après confirmation (le contenu part dans le journal).
   'clear-schedule':function(){ if(confirm('Effacer tout le planning de '+C.monthLabel(S.month)+' ?')) execute({type:'clearSchedule',month:S.month}); },
-  // print, sheet : impression du calendrier, ou de la fiche d'une personne.
-  'print':function(){ printPage(); },
+  // print, sheet : PDF du calendrier à imprimer, ou impression de la fiche d'une personne.
+  'print':function(){ openPdf(); },
   // mail : envoi par Gmail du planning global (data-id = global) ou du planning individuel affiché (filter).
   'mail':function(b){ startMail(b.dataset.id==='filter'&&!!S.filter&&!!S.filter.employee); },
   'mail-again':function(){ if(!S.mail) return; try{ downloadFile(S.mail.file,planningPdf(S.mail.title),'application/pdf'); }catch(e){ showError('Le PDF n’a pas pu être fabriqué',e); } },
@@ -3933,14 +3907,12 @@ const changes={
     const was=holDirty(); x[el.dataset.f]=el.dataset.f==='name'?el.value.trim():el.value;
     if(el.dataset.f==='date'||was!==holDirty()) render();
   },
-  // activity : réglage d'une activité (copie de travail) : case « Fermé les jours fériés » ou nombre de jours d'affilée.
-  // Une valeur invalide est gardée telle quelle à l'écran ; l'enregistrement la refusera avec un message.
+  // activity : réglage d'une activité (copie de travail) : case « Fermé les jours fériés ».
   'activity':function(el){
     const d=getActDraft(), n=el.dataset.name, k=C.nameKey(n), was=actDirty();
     let a=d.filter(function(x){ return C.nameKey(x.activity)===k; })[0];
-    if(!a){ a={activity:n,closedOnHolidays:false,maxRun:0}; d.push(a); }
-    if(el.dataset.f==='closedOnHolidays') a.closedOnHolidays=el.checked;
-    else{ const t=String(el.value).trim(); a.maxRun=t===''?0:Number(t); }
+    if(!a){ a={activity:n,closedOnHolidays:false}; d.push(a); }
+    a.closedOnHolidays=el.checked;
     if(was!==actDirty()) render();
   },
   // rule-on : coche ou décoche une règle de répartition (copie de travail).

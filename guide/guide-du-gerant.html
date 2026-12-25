@@ -74,7 +74,7 @@ td.k{font-weight:700;white-space:nowrap}
   <div class="sub">Comprendre l’outil et vérifier ses calculs</div>
   <hr>
   <p class="lead">Tous les exemples de ce guide suivent une même équipe <b>fictive</b>, la <b>Ferme des Tilleuls</b> : <b>Julien Moreau</b>, le gérant, et deux salariés, <b>Léa Bernard</b> et <b>Hugo Lefèvre</b>. Les captures d’écran viennent de l’outil, avec ces données d’exemple, sur les mois de décembre 2026 et janvier 2027.</p>
-  <p class="lead">Version de décembre 2026. Nouveautés : réglages des activités (fermeture les jours fériés, jours d’ouverture d’affilée), date de prise en compte d’une personne, repos des semaines à cheval sur deux mois.</p>
+  <p class="lead">Version de décembre 2026. Nouveautés : réglage des activités (fermeture les jours fériés), 6 jours de travail d’affilée au plus, message Gmail réglable, impression en PDF, date de prise en compte d’une personne, repos des semaines à cheval sur deux mois.</p>
 </section>
 
 <!-- ============ 2. SOMMAIRE ============ -->
@@ -93,7 +93,7 @@ td.k{font-weight:700;white-space:nowrap}
     <tr class="s"><td>4.6 Solde de congés</td><td class="dots"></td><td class="p">11</td></tr>
     <tr class="s"><td>4.7 Semaines à cheval sur deux mois</td><td class="dots"></td><td class="p">11</td></tr>
     <tr class="s"><td>4.8 Arrivée en cours de mois</td><td class="dots"></td><td class="p">12</td></tr>
-    <tr class="s"><td>4.9 Activité ouverte au plus N jours d’affilée</td><td class="dots"></td><td class="p">12</td></tr>
+    <tr class="s"><td>4.9 Six jours de travail d’affilée au plus</td><td class="dots"></td><td class="p">12</td></tr>
     <tr><td>5. Au quotidien : congés et indisponibilités</td><td class="dots"></td><td class="p">13</td></tr>
     <tr><td>6. Fin de mois : valider et suivre les heures sup.</td><td class="dots"></td><td class="p">14</td></tr>
     <tr><td>7. Imprimer et envoyer</td><td class="dots"></td><td class="p">15</td></tr>
@@ -164,7 +164,7 @@ td.k{font-weight:700;white-space:nowrap}
   <h2 style="margin-top:0">Règles de répartition et jours fériés</h2>
   <figure><img src="img/regles-jours-feries.jpg" alt="Règles de répartition et jours fériés"><figcaption>Les règles se cochent et se classent par ordre d’importance. Les jours fériés se saisissent à la main.</figcaption></figure>
   <ul>
-    <li>Les <b>règles de répartition</b> (dimanches de repos, 2 jours de repos d’affilée, dimanches espacés) sont respectées <b>si possible</b>, dans l’ordre choisi : la règle n°1 passe avant la n°2, etc. Une règle décochée n’est pas appliquée.</li>
+    <li>Les <b>règles de répartition</b> (dimanches de repos, 2 jours de repos d’affilée, dimanches espacés) sont respectées <b>si possible</b>, dans l’ordre choisi : la règle n°1 passe avant la n°2, etc. Celle des <b>6 jours de travail d’affilée au plus</b> est, elle, <b>toujours</b> respectée (4.9). Une règle décochée n’est pas appliquée. <span class="new">nouveau</span></li>
     <li>Un <b>jour férié</b> est affiché au planning. Un congé posé ce jour-là <b>n’est pas décompté</b> (voir 4.3). Ses créneaux restent à tenir, sauf ceux d’une activité « <b>fermée les jours fériés</b> » (page suivante). <span class="new">nouveau</span></li>
   </ul>
   <div class="box warn"><b class="t">Attention</b>Après un changement dans Équipe ou Réglages, cliquez sur le bouton <b>Enregistrer</b> en bas de l’écran. Tant que ce n’est pas fait, l’onglet affiche « non enregistré ».</div>
@@ -177,7 +177,6 @@ td.k{font-weight:700;white-space:nowrap}
   <figure><img src="img/activites.jpg" alt="Carte Activités"><figcaption>Réglages → Activités : une ligne par activité saisie dans les créneaux. Ici, le magasin ferme les jours fériés.</figcaption></figure>
   <ul>
     <li><b>Fermé les jours fériés</b> (case à cocher) : les jours fériés saisis dans Réglages, les créneaux de cette activité n’existent pas. Ils ne sont pas à tenir et n’apparaissent pas au planning. La case du jour porte « <b>Fermé : Magasin</b> ». Les autres activités restent à tenir.</li>
-    <li><b>Ouvert au plus … jours d’affilée</b> (nombre de 1 à 31 ; vide = sans limite) : la génération ferme l’activité un jour avant que ce nombre soit dépassé, et choisit elle-même ce jour. Le jour de fermeture porte aussi « Fermé : … » et n’est pas signalé comme un créneau vide. Le calcul est détaillé en 4.9.</li>
   </ul>
   <figure class="half"><img src="img/calendrier-ferme.jpg" alt="Calendrier du 1er au 3 janvier"><figcaption>Le 1er janvier, férié : le magasin est fermé, l’élevage est tenu.</figcaption></figure>
   <h2>La fiche d’une personne (Équipe)</h2>
@@ -221,7 +220,7 @@ td.k{font-weight:700;white-space:nowrap}
   <h2 style="margin-top:0">Ce que respecte la génération, dans l’ordre</h2>
   <table>
     <tr><th style="width:13%">Niveau</th><th>Règle</th></tr>
-    <tr><td class="k">Toujours</td><td>Seulement les créneaux et jours cochés dans Équipe · jamais deux créneaux en même temps · jamais un jour de congé ni un créneau indisponible · jamais avant la date de prise en compte · les jours de repos de la semaine · <b>10 h au plus par jour</b> · le gérant jamais seul là où c’est demandé · une activité jamais ouverte plus de jours d’affilée que sa limite (Réglages → Activités). <span class="new">nouveau</span></td></tr>
+    <tr><td class="k">Toujours</td><td>Seulement les créneaux et jours cochés dans Équipe · jamais deux créneaux en même temps · jamais un jour de congé ni un créneau indisponible · jamais avant la date de prise en compte · les jours de repos de la semaine · <b>10 h au plus par jour</b> · le gérant jamais seul là où c’est demandé · jamais plus de 6 jours de travail d’affilée pour un salarié, si la règle est cochée (4.9). <span class="new">nouveau</span></td></tr>
     <tr><td class="k">1</td><td>Les créneaux « Ne jamais laisser vide », puis tous les créneaux indispensables (« Au moins »).</td></tr>
     <tr><td class="k">2</td><td>Les règles de répartition cochées, dans l’ordre choisi dans Réglages.</td></tr>
     <tr><td class="k">3</td><td>Les <b>heures à faire</b> de chacun, au plus près. Une heure qui manque compte double d’une heure en trop : à choisir, l’outil préfère dépasser un peu que creuser les heures dues.</td></tr>
@@ -233,7 +232,7 @@ td.k{font-weight:700;white-space:nowrap}
     <tr><th style="width:24%">Bouton</th><th>Effet</th></tr>
     <tr><td>Générer / Re-générer</td><td>Produit un brouillon. Les jours passés ne bougent jamais. Rien n’est enregistré avant « Enregistrer ».</td></tr>
     <tr><td>Modifier</td><td>Ouvre le planning en brouillon : chaque place devient une liste où choisir la personne. Un jour changé à la main devient « <b>gardé</b> » : une re-génération garde ses personnes (ses places vides peuvent être complétées). Un clic sur « gardé » libère le jour ; « Tout recalculer » recalcule aussi les jours gardés.</td></tr>
-    <tr><td>Enregistrer</td><td>Publie le brouillon. S’il enfreint une règle absolue (repos, 10 h par jour, jours d’ouverture d’affilée…), une confirmation est demandée.</td></tr>
+    <tr><td>Enregistrer</td><td>Publie le brouillon. S’il enfreint une règle absolue (repos, 10 h par jour, 6 jours d’affilée…), une confirmation est demandée.</td></tr>
     <tr><td>Congés / Indisponible</td><td>Voir chapitre 5.</td></tr>
     <tr><td>Valider le mois</td><td>Voir chapitre 6.</td></tr>
   </table>
@@ -327,14 +326,14 @@ cumul (compteur)     = compteur des mois validés + écart du mois</div>
     <li><b>Solde de congés</b> : à saisir à la main sur la fiche, au prorata si besoin (4.6).</li>
   </ul>
   <div class="box ex"><b class="t">Exemple — une salariée qui arriverait le jeudi 14 janvier 2027, à 152 h par mois</b>Du 14 au 31 janvier : 18 jours sur 31. Contrat de janvier : 152 × 18 ÷ 31 = 88,26 h, soit <b>88 h</b>.<br>Semaine du 11 au 17 janvier : lundi, mardi et mercredi, avant son arrivée, tiennent lieu de ses 2 jours de repos ; elle peut travailler du jeudi 14 au dimanche 17.<br>Dimanches de repos : 2, comme sur sa fiche, parmi les dimanches 17, 24 et 31 janvier.<br>Sa carte et sa fiche d’heures indiquent « 152 h × 18/31 jours » ; les jours d’avant portent « Pas encore pris(e) en compte ».</div>
-  <h2>4.9 Activité ouverte au plus N jours d’affilée <span class="new">nouveau</span></h2>
-  <p>Une activité est <b>ouverte</b> un jour où au moins une personne est placée sur l’un de ses créneaux. Elle est <b>fermée</b> un jour sans personne, ou un jour où elle n’a pas de créneau (jour non coché, jour férié si elle est « fermée les jours fériés »).</p>
+  <h2>4.9 Six jours de travail d’affilée au plus <span class="new">nouveau</span></h2>
+  <p>Règle à cocher dans Réglages → Règles de répartition. Cochée, elle est <b>toujours respectée</b>, quel que soit son rang : un salarié ne travaille jamais plus de 6 jours de suite sans un jour de repos.</p>
   <ul>
-    <li>La génération ne laisse jamais une activité ouverte plus de N jours de suite. Elle compte aussi les derniers jours du mois précédent et les premiers du mois suivant, s’ils sont planifiés.</li>
-    <li>Un jour de fermeture <b>voulu</b> (sans lui, la série dépasserait N) porte « Fermé : … » et n’est pas signalé comme créneau vide, même coché « Ne jamais laisser vide ».</li>
-    <li>Une série trop longue faite à la main est signalée dans « Points à vérifier », et l’enregistrement demande une confirmation.</li>
+    <li>Un <b>jour de congé</b> compte comme un repos. Le <b>gérant</b> n’est pas concerné.</li>
+    <li>La suite se compte d’une semaine à l’autre, et sur les <b>mois voisins</b> déjà planifiés.</li>
+    <li>Une suite trop longue faite à la main est signalée dans « Points à vérifier », et l’enregistrement demande une confirmation.</li>
   </ul>
-  <div class="box ex"><b class="t">Exemple — si le magasin ouvrait tous les jours, « au plus 5 jours d’affilée »</b>Le ven. 1er janvier est férié et le magasin y est fermé : la série repart de zéro. Il peut ouvrir du sam. 2 au mer. 6 (5 jours), puis ferme le jeu. 7, et ainsi de suite. Au magasin de la Ferme des Tilleuls, fermé le mercredi et le dimanche, il n’ouvre jamais plus de 3 jours de suite : une limite de 5 ne changerait rien.</div>
+  <div class="box ex"><b class="t">Exemple — pourquoi les repos de la semaine ne suffisent pas</b>Une salariée se repose les lundi et mardi d’une semaine, puis les samedi et dimanche de la suivante : ses 2 jours de repos par semaine sont respectés. Elle travaille pourtant du mercredi au vendredi de la semaine suivante, soit <b>10 jours de suite</b> (5 + 5). La règle l’interdit : un repos est placé au plus tard le mardi, après 6 jours de travail.</div>
   <div class="num">12</div>
 </section>
 
@@ -394,7 +393,7 @@ cumul (compteur)     = compteur des mois validés + écart du mois</div>
   <h2>Planning individuel et planning global</h2>
   <ul>
     <li><b>Planning individuel</b> (lien sur la carte) : le calendrier filtré sur une personne, et sur son activité. À imprimer ou à envoyer.</li>
-    <li><b>Imprimer le planning global</b> : le calendrier de toute l’équipe, en A4 paysage.</li>
+    <li><b>Imprimer le planning global</b> : le calendrier de toute l’équipe, en <b>PDF</b> A4 paysage : exactement le document envoyé par Gmail. <span class="new">nouveau</span></li>
   </ul>
   <h2>Envoyer par Gmail</h2>
   <ol class="steps">
@@ -402,6 +401,8 @@ cumul (compteur)     = compteur des mois validés + écart du mois</div>
     <li><span>2</span>Gmail s’ouvre dans un nouvel onglet, avec le destinataire (adresses saisies dans Équipe), l’objet et le message déjà remplis.</li>
     <li><span>3</span>Il reste à <b>glisser le PDF</b> dans le message : Gmail ne permet pas à une page de joindre un fichier elle-même.</li>
   </ol>
+  <figure><img src="img/message-gmail.jpg" alt="Carte Message Gmail" style="max-height:36mm;width:auto;max-width:100%"><figcaption>Réglages → Message Gmail.</figcaption></figure>
+  <p>L’<b>objet</b> et le <b>texte</b> du message se règlent dans Réglages → Message Gmail. <b>{mois}</b> y est remplacé par le mois du planning, par exemple « janvier 2027 ». Le message reste modifiable dans Gmail avant l’envoi. <span class="new">nouveau</span></p>
   <div class="num">15</div>
 </section>
 
@@ -455,8 +456,8 @@ cumul (compteur)     = compteur des mois validés + écart du mois</div>
   <h2 style="margin-top:0">Questions fréquentes (suite) <span class="new">nouveau</span></h2>
   <b class="q">Le magasin n’apparaît pas un jour férié.</b>
   <p>Il est réglé « Fermé les jours fériés » (Réglages → Activités) : ses créneaux n’existent pas ces jours-là, et la case porte « Fermé : Magasin ». Décochez la case pour qu’il soit de nouveau à tenir. Attention : cocher la case après la génération retire aussi ces créneaux des plannings déjà enregistrés ; les heures qui y étaient prévues ne comptent plus.</p>
-  <b class="q">Une activité est fermée un jour où des salariés étaient disponibles.</b>
-  <p>Elle a une limite « Ouvert au plus … jours d’affilée » (4.9). La génération a fermé ce jour-là pour ne pas dépasser la limite, jours du mois voisin compris. Pour ouvrir un autre jour, placez quelqu’un à la main avec « Modifier » et laissez vide le jour de votre choix.</p>
+  <b class="q">La génération laisse un créneau vide alors qu’un salarié semble libre.</b>
+  <p>Il a peut-être déjà travaillé 6 jours de suite, jours du mois voisin compris (4.9). Placez quelqu’un d’autre avec « Modifier », ou décochez la règle dans Réglages si la situation est voulue.</p>
   <b class="q">« Points à vérifier » signale un repos manquant sur une semaine à cheval sur deux mois.</b>
   <p>Le message compte les repos de la semaine entière, y compris les jours de l’autre mois (4.7) : « n’a que 1 jour de repos sur la semaine (2 au minimum), dont 1 en décembre ». Il manque bien un repos dans le mois affiché. Si l’autre mois n’est pas encore planifié, le message le dit : planifiez-le, puis re-générez.</p>
   <b class="q">Une nouvelle personne a moins d’heures à faire que son contrat.</b>
