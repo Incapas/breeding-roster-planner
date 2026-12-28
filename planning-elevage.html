@@ -800,7 +800,9 @@ const Core = (function(){
   //                 blockedSlots : CRÉNEAUX INDISPONIBLES hors congés ['AAAA-MM-JJ|créneau'] (rendez-vous médical…) :
   //                             la personne n'est jamais placée sur ces créneaux-là, mais rien n'est décompté (ni congés,
   //                             ni heures à faire). Les autres créneaux du jour restent possibles ;
-  //                 leaveStart : { 'AAAA' : jours } solde de congés au 1er juin de l'année AAAA, saisi à la main
+  //                 leaveStart : { 'AAAA' : jours } solde de congés au 1er juin de l'année AAAA, saisi à la main ;
+  //                 worksSundays, worksHolidays : la personne travaille les dimanches, les jours fériés (vrai par défaut) ;
+  //                             faux : la génération ne la place jamais ces jours-là
   //   removedIds .. identifiants des personnes retirées de l'équipe : un identifiant retiré n'est jamais réutilisé
   //   schedules ... { 'AAAA-MM' : {assignments {'date|créneau' : [id, ...]}, locks [dates], savedAt, validated} }
   //                 validated : null, ou {at, balance {id : écart en heures}} quand le mois est validé (cadenas)
@@ -951,10 +953,20 @@ const Core = (function(){
   //   arrondi à l'heure. Exemples avec 2 jours de repos : 151 h → 34,85 h/sem. ÷ 5 = 6,97 → 7 h ;
   //   84 h → 19,38 h/sem. ÷ 5 = 3,88 → 4 h. Le gérant n'a pas d'heures : 0.
   function leaveDayHours(s){ return s.manager?0:Math.round(s.monthlyHours*12/52/Math.max(1,7-s.restDaysPerWeek)); }
-  // canWork(s, shift, date) : la personne s peut-elle tenir ce créneau ce jour-là ?
+  // worksOn(data, s, date) : la fiche laisse-t-elle la personne travailler ce jour-là, dimanche ou jour férié compris ?
+  // Un jour férié qui tombe un dimanche demande les deux cases.
+  function worksOn(data,s,date){ return (s.worksSundays!==false||weekday(date)!==7)&&(s.worksHolidays!==false||!holidayOf(data,date)); }
+  // offReason : quels jours la personne ne travaille pas, pour les messages.
+  function offReason(data,s,date){ return s.worksHolidays===false&&holidayOf(data,date)?'jours fériés':'dimanches'; }
+  // DIMANCHES ET JOURS FÉRIÉS. Travaillé, un tel jour ajoute SPECIAL_DAY_BONUS heures au compteur d'heures sup., une seule
+  // fois si le jour férié tombe un dimanche. Un jour férié CHÔMÉ offre HOLIDAY_GIFT heures : retirées des heures à faire,
+  // jamais récupérées. Le gérant n'est pas concerné.
+  const SPECIAL_DAY_BONUS=4, HOLIDAY_GIFT=4;
+  function isSpecialDay(data,date){ return weekday(date)===7||!!holidayOf(data,date); }
+  // canWork(s, shift, date, data) : la personne s peut-elle tenir ce créneau ce jour-là ?
   // Pris en compte ce jour-là (startDate), ni en congé ni indisponible, créneau autorisé (onglet Équipe) ET, si des jours sont précisés pour ce créneau, jour compris.
   // Pour le gérant, c'est la même chose que managerPresent : ses jours de présence fixes.
-  function canWork(s,shift,date){ return started(s,date)&&!isAway(s,date,shift)&&hasShift(s,shift,date); }
+  function canWork(s,shift,date,data){ return started(s,date)&&worksOn(data,s,date)&&!isAway(s,date,shift)&&hasShift(s,shift,date); }
   // hasShift(s, shift, date) : créneau prévu pour la personne ce jour de la semaine (onglet Équipe), absences non comprises.
   function hasShift(s,shift,date){
     if(s.shifts.indexOf(shift)<0) return false;
@@ -964,7 +976,7 @@ const Core = (function(){
   // managerPresent(data, shift, date, s) : le gérant s est-il placé d'office sur ce créneau ce jour-là ?
   // SOURCE UNIQUE : sa fiche dans l'onglet Équipe (créneaux cochés et jours). Jamais un jour de congé.
   // (Une version précédente avait aussi une colonne « Gérant présent » dans Réglages : voir normalize().)
-  function managerPresent(data,shift,date,s){ return !!s.manager&&canWork(s,shift,date); }
+  function managerPresent(data,shift,date,s){ return !!s.manager&&canWork(s,shift,date,data); }
   // normalize(d) : POINT D'ENTRÉE DE TOUTE DONNÉE LUE DANS LE FICHIER.
   //   Lève une erreur si le contenu n'est pas un objet ou porte un autre format (la page refuse alors
   //   d'ouvrir le fichier et n'écrit rien). Reconstruit un objet neuf à partir des seuls champs connus ;
@@ -1020,7 +1032,9 @@ const Core = (function(){
                 .filter(function(x,i,a){ const dt=x.slice(0,10); return x.charAt(10)==='|'&&isValidIso(dt)&&ids[x.slice(11)]&&a.indexOf(x)===i&&!(Array.isArray(s.leaveDays)&&s.leaveDays.indexOf(dt)>=0); }).sort().slice(-3000),
               leaveStart:normalizeLeaveStart(s.leaveStart),
               // Date de prise en compte (facultative) : absente d'un fichier antérieur, la personne compte depuis toujours.
-              startDate:isValidIso(s.startDate)?s.startDate:null};
+              startDate:isValidIso(s.startDate)?s.startDate:null,
+              // Dimanches et jours fériés : absents d'un fichier antérieur, la personne y travaille.
+              worksSundays:s.worksSundays!==false, worksHolidays:s.worksHolidays!==false};
     });
     n.removedIds=(Array.isArray(d.removedIds)?d.removedIds:[]).map(String);
     // Les « heures visées » (clé aims) d'une version précédente ne sont plus lues : les heures sup. se calculent
@@ -1226,7 +1240,7 @@ const Core = (function(){
   // planning). PURGE DU COMPTEUR : les heures à faire des mois suivants en tiennent compte pour le ramener à 0 :
   // 88 h prévues pour 90 h → compteur −2 h ; le mois suivant demande 92 h (90 h + 2 h dues) ; 92 h prévues →
   // écart du mois +2 h, compteur ramené à 0 h. Inversement, un compteur positif (heures à rendre) baisse les heures
-  // à faire du mois suivant. L'historique garde l'écart de chaque mois (prévues − contrat moins congés).
+  // à faire du mois suivant. L'historique garde l'écart de chaque mois (prévues + bonus − contrat moins congés et fériés chômés).
   // isValidated(data, m) : le mois m est-il validé ?
   function isValidated(data,m){ return !!(data.schedules[m]&&data.schedules[m].validated); }
   // carryBefore(data, m, id) : compteur d'heures supplémentaires avant le mois m = somme des écarts des mois validés
@@ -1260,23 +1274,23 @@ const Core = (function(){
       if(v&&typeof v.balance[id]==='number'){ total=round2(total+v.balance[id]); res.push({month:m, delta:v.balance[id], total:total, validated:true, at:v.at||null}); return; }
       if(v||!hasPlanning(data,m)||planBlocker(data,m)) return;
       const st=analyze(data,m,pl.assignments).stats.filter(function(x){ return x.id===id; })[0];
-      if(st) res.push({month:m, delta:round2(st.planned-st.base), total:total, validated:false, at:null});
+      if(st) res.push({month:m, delta:st.overtime, total:total, validated:false, at:null});
     });
     return res;
   }
   // targetOf(s, rules, carry) : HEURES À FAIRE du mois, les mêmes pour la génération (propose) et l'analyse (analyze) :
   //   leave  = heures de congé du mois (somme des semaines de weekRules)
   //   contract = heures du contrat du mois m, proratisées à la date de prise en compte (contractOf)
-  //   base   = heures du contrat − leave, au moins 0 : sert à l'écart du mois (heures sup. du mois, historique)
+  //   base   = heures du contrat − leave − HOLIDAY_GIFT × holidaysOff (jours fériés chômés du planning), au moins 0 : sert à l'écart du mois (heures sup. du mois, historique)
   //   target = base − carry, au moins 0 : carry = compteur d'heures sup. des mois validés avant ce mois (carryBefore).
   //            Compteur −3 h (heures dues) → 3 h de plus à faire ; +3 h (à rendre) → 3 h de moins. Atteindre target
   //            ramène le compteur à 0 (PURGE).
-  function targetOf(s,rules,carry,m){
+  function targetOf(s,rules,carry,m,holidaysOff){
     if(s.manager) return {leave:0,base:0,target:0,contract:0};
     let lv=0; rules.forEach(function(w){ lv+=w.per[s.id].leave; });
     // Heures du contrat du mois : proratisées à la date de prise en compte (contractOf) quand le mois est connu.
     const contract=m?contractOf(s,m).hours:s.monthlyHours;
-    const base=round2(Math.max(0,contract-lv));
+    const base=round2(Math.max(0,contract-lv-(holidaysOff||0)*HOLIDAY_GIFT));
     return {leave:round2(lv), base:base, target:round2(Math.max(0,base-(carry||0))), contract:contract};
   }
 
@@ -1369,12 +1383,13 @@ const Core = (function(){
         (op.employees||[]).forEach(function(n){
           if(findEmployee(d,n.id)||d.removedIds.indexOf(n.id)>=0) return;
           if(d.employees.some(function(x){return nameKey(x.name)===nameKey(n.name);})) return;
-          d.employees.push({id:n.id,name:n.name,email:'',monthlyHours:151,manager:false,restDaysPerWeek:2,sundaysOffPerMonth:2,shifts:[],shiftDays:{},leaveDays:[],blockedSlots:[],leaveStart:{},startDate:null}); txt.push(n.name);
+          d.employees.push({id:n.id,name:n.name,email:'',monthlyHours:151,manager:false,restDaysPerWeek:2,sundaysOffPerMonth:2,shifts:[],shiftDays:{},leaveDays:[],blockedSlots:[],leaveStart:{},startDate:null,worksSundays:true,worksHolidays:true}); txt.push(n.name);
         });
         if(txt.length) record(d,op,(txt.length>1?'Ajout de : ':'Ajout de ')+txt.join(', '));
         break;
       // updateEmployee {employee, name, email, startDate, hours (heures mensuelles), boss, rest, sundays, shifts, days, leaveYear, leaveInitial} :
       // startDate : date de prise en compte 'AAAA-MM-JJ' (absent : inchangée ; vide ou invalide : retirée).
+      // worksSundays, worksHolidays : travaille les dimanches, les jours fériés (absents : inchangés).
       // fixe la fiche d'une personne ; days = { créneau : [jours] } pour les créneaux tenus certains jours seulement ;
       // leaveInitial = solde de congés au 1er juin de leaveYear (null : non saisi). Pour le gérant, shifts et days sont
       // ses jours de présence fixes. email absent : inchangé ; invalide : effacé.
@@ -1382,6 +1397,8 @@ const Core = (function(){
         s=findEmployee(d,op.employee); if(!s) break;
         before=clone(s);
         if('email' in op) s.email=normalizeEmail(op.email);
+        if('worksSundays' in op) s.worksSundays=!!op.worksSundays;
+        if('worksHolidays' in op) s.worksHolidays=!!op.worksHolidays;
         if('startDate' in op) s.startDate=isValidIso(op.startDate)?op.startDate:null;
         if(/^\d{4}$/.test(String(op.leaveYear||''))){
           const y=String(op.leaveYear), ls=clone(s.leaveStart||{});
@@ -1403,6 +1420,8 @@ const Core = (function(){
           if(before.manager!==s.manager||before.monthlyHours!==s.monthlyHours) txt.push(personText(before)+' → '+personText(s));
           if((before.startDate||null)!==s.startDate) txt.push(s.startDate?'pris(e) en compte à partir du '+frDate(s.startDate):'date de prise en compte retirée');
           if(before.sundaysOffPerMonth!==s.sundaysOffPerMonth) txt.push('dimanches de repos '+before.sundaysOffPerMonth+' → '+s.sundaysOffPerMonth);
+          if((before.worksSundays!==false)!==(s.worksSundays!==false)) txt.push(s.worksSundays!==false?'travaille les dimanches':'ne travaille plus les dimanches');
+          if((before.worksHolidays!==false)!==(s.worksHolidays!==false)) txt.push(s.worksHolidays!==false?'travaille les jours fériés':'ne travaille plus les jours fériés');
           if(before.restDaysPerWeek!==s.restDaysPerWeek) txt.push('jours de repos par semaine '+before.restDaysPerWeek+' → '+s.restDaysPerWeek);
           if(JSON.stringify(before.leaveStart||{})!==JSON.stringify(s.leaveStart)){ const y=String(op.leaveYear); txt.push('congés au 1er juin '+y+' : '+(y in s.leaveStart?frNumber(s.leaveStart[y])+' j':'non saisi')); }
           if(before.shifts.join()!==s.shifts.join()||JSON.stringify(before.shiftDays||{})!==JSON.stringify(s.shiftDays)) txt.push((s.manager?'présence fixe : ':'créneaux : ')+(s.shifts.map(function(x){ const j=s.shiftDays[x]; return shiftLabel(findShift(d,x))+(j?' ('+j.map(function(k){return WEEK_NAMES[k-1];}).join(', ')+')':''); }).join(', ')||'aucune'));
@@ -1510,7 +1529,7 @@ const Core = (function(){
         before=d.schedules[op.month].validated;
         if(op.val&&!before){
           const an=analyze(d,op.month,d.schedules[op.month].assignments), bal={};
-          an.stats.forEach(function(st){ if(!st.boss) bal[st.id]=round2(st.planned-st.base); });
+          an.stats.forEach(function(st){ if(!st.boss) bal[st.id]=st.overtime; });
           d.schedules[op.month].validated={at:op.at||null, balance:bal};
           record(d,op,'Mois de '+monthLabel(op.month)+' validé, écarts ajoutés aux heures sup. : '+(an.stats.filter(function(st){return !st.boss;}).map(function(st){ return st.name+' '+signedHours(bal[st.id]); }).join(', ')||'aucun salarié'));
         }else if(!op.val&&before){
@@ -1644,12 +1663,15 @@ const Core = (function(){
     const isBoss=emps.map(function(s){return s.manager;}), counted=emps.map(function(s){return !s.manager;});
     // Le gérant n'est placé QUE sur ses jours de présence fixes (places « forced », figées ci-dessus) : la génération
     // ne le place jamais ailleurs. Il ne peut donc pas tenir les autres places.
-    const elig=seats.map(function(st){ const sl=slots[st.slot]; return emps.map(function(s){ return !s.manager&&canWork(s,sl.shift,sl.date); }); });
+    const elig=seats.map(function(st){ const sl=slots[st.slot]; return emps.map(function(s){ return !s.manager&&canWork(s,sl.shift,sl.date,data); }); });
     const seatsOfSlot=slots.map(function(){return [];}); seats.forEach(function(st,n){ seatsOfSlot[st.slot].push(n); });
     // Objectif mensuel (T), repère et repos par personne et par semaine (cap, restReq), dimanches de repos.
     // Objectif d'heures TRAVAILLÉES : heures du mois − heures de congé du mois (targetOf, la même formule que dans
     // analyze). Le compteur d'heures supplémentaires n'y entre pas.
-    const T=emps.map(function(s){ return targetOf(s,rules,s.manager?0:carryBefore(data,m,s.id),m).target; });
+    // Un jour férié chômé baisse les heures à faire : T[e][k] est l'objectif quand la personne e chôme k jours fériés du mois.
+    const holidays=[]; days.forEach(function(d,i){ if(holidayOf(data,d)) holidays.push(i); });
+    const T=emps.map(function(s){ const carry=s.manager?0:carryBefore(data,m,s.id), t=[]; for(let k=0;k<=holidays.length;k++) t.push(targetOf(s,rules,carry,m,k).target); return t; });
+    const worksSun=emps.map(function(s){ return s.worksSundays!==false; });
     // avail : jours de la semaine (dans le mois) où la personne est prise en compte (date de prise en compte) ; ses jours
     // de repos se comptent parmi ces jours-là seulement.
     const cap=new Float64Array(E*WK), restReq=new Int32Array(E*WK), avail=new Int32Array(E*WK);
@@ -1719,7 +1741,7 @@ const Core = (function(){
         // 2 jours de repos d'affilée au moins une fois dans le mois (jours de congé compris : aucune heure).
         // Dimanches de repos espacés : deux dimanches de repos consécutifs font une paire.
         // Seuls comptent les jours à partir de la date de prise en compte (s0).
-        if(W.sundaySpread){ let prev=sunPrev[e], any=false; for(i=0;i<sundays.length;i++){ if(sundays[i]<s0) continue; any=true; const off=hd[e*D+sundays[i]]===0; if(off&&prev) sunPair++; prev=off; } if(any&&prev&&sunNext[e]) sunPair++; }
+        if(W.sundaySpread&&worksSun[e]){ let prev=sunPrev[e], any=false; for(i=0;i<sundays.length;i++){ if(sundays[i]<s0) continue; any=true; const off=hd[e*D+sundays[i]]===0; if(off&&prev) sunPair++; prev=off; } if(any&&prev&&sunNext[e]) sunPair++; }
         if(W.restPair&&D-s0>=2){ let ok=false; for(let d=s0;d+1<D;d++) if(hd[e*D+d]===0&&hd[e*D+d+1]===0){ ok=true; break; } if(!ok) restPair++; }
         for(i=0;i<D;i++){ const x=hd[e*D+i]-MAX_DAY_HOURS; if(x>1e-9) dayOver+=x; }
         // Jours travaillés d'affilée au-delà de 6, mois voisins planifiés compris.
@@ -1734,7 +1756,8 @@ const Core = (function(){
           let wd=0; const ds=weekDays[wi]; for(i=0;i<ds.length;i++) if(hd[e*D+ds[i]]>0) wd++;
           const miss=restReq[e*WK+wi]-(avail[e*WK+wi]-wd); if(miss>0) restMiss+=miss;
         }
-        const g=tot-T[e]; gap+=g<0?-2*g:g;
+        let hOff=0; for(i=0;i<holidays.length;i++) if(holidays[i]>=s0&&hd[e*D+holidays[i]]===0) hOff++;
+        const g=tot-T[e][hOff]; gap+=g<0?-2*g:g;
       }
       return overlap*1e13+alone*1e12+restMiss*1e12+dayOver*1e12+workOver*1e12+empty*5e11+unfilled*1e11+sunMiss*W.sundaysOff+restPair*W.restPair+sunPair*W.sundaySpread+gap*1e4+changeCost*change;
     }
@@ -1764,6 +1787,8 @@ const Core = (function(){
         let a=d-1, b=d+1; while(a>=0&&h[e*D+a]>0) a--; while(b<D&&h[e*D+b]>0) b++;
         return b-a-1+(a<0?workPrev[e]:0)+(b===D?workNext[e]:0);
       }
+      // goalWith(e, d) : heures à faire de e si elle travaille aussi le jour d.
+      function goalWith(e,d){ let k=0; for(let i=0;i<holidays.length;i++){ const x=holidays[i]; if(x!==d&&x>=startIdx[e]&&h[e*D+x]===0) k++; } return T[e][k]; }
       // relax : 0 = toutes les limites ; 1 = heures mensuelles dépassables. Le maximum par jour (10 h) ne se lève jamais.
       function canTake(n,e,relax){
         const st=seats[n];
@@ -1771,7 +1796,7 @@ const Core = (function(){
         for(let j=0;j<conflicts[n].length;j++) if(A[conflicts[n][j]]===e) return false;
         if(!counted[e]) return true;
         if(h[e*D+st.d]+st.h>MAX_DAY_HOURS+1e-9) return false;
-        if(relax<1&&mon[e]+st.h>T[e]+1e-9) return false;
+        if(relax<1&&mon[e]+st.h>goalWith(e,st.d)+1e-9) return false;
         if(h[e*D+st.d]===0){
           if(wdays[e*WK+st.w]+1>avail[e*WK+st.w]-restReq[e*WK+st.w]) return false;
           // Dimanches de repos (règle cochée) : la construction ne les entame jamais.
@@ -1930,7 +1955,7 @@ const Core = (function(){
                 notYet:!ct.days,shifts:s.shifts,person:s,target:s.manager?0:ct.hours,planned:0,remaining:0,hoursBy:hoursBy0(),
                 carry:s.manager?0:carryBefore(data,m,s.id),base:0,
                 daysWorked:0,sundaysOff:0,sundays:mySundays,sundayReq:sundaysRequired(s,m,mySundays.length),weeks:[],days:{},
-                worked:0,leaveHours:0,leaveCounted:0,leaveDays:monthDays(m).filter(function(d){return onLeave(s,d)&&started(s,d);})};
+                worked:0,leaveHours:0,holidaysOff:0,gift:0,specialDays:0,bonus:0,leaveCounted:0,leaveDays:monthDays(m).filter(function(d){return onLeave(s,d)&&started(s,d);})};
       stats[s.id]=st; rows.push(st);
     });
     // FERMETURES (Réglages > Activités) : closures {date : [activités fermées ce jour-là]} pour l'affichage : activité
@@ -1964,6 +1989,7 @@ const Core = (function(){
         else if(isAway(st.person,sl.date,sl.shift)) alerts.push({type:'leave',date:sl.date,msg:dayLabel(sl.date)+' : '+st.name+' est placé(e) au créneau '+sl.label+' alors qu’il ou elle est '+(onLeave(st.person,sl.date)?'en congé':'indisponible')});
         // Le gérant peut se placer à la main en dehors de ses jours fixes : ce n'est pas une anomalie.
         else if(st.boss||relayOpen(data,sl)){}
+        else if(!worksOn(data,st.person,sl.date)) alerts.push({type:'ineligible',date:sl.date,msg:dayLabel(sl.date)+' : '+st.name+' est sur le créneau '+sl.label+' mais ne travaille pas les '+offReason(data,st.person,sl.date)});
         else if(!canWork(st.person,sl.shift,sl.date,data)&&st.shifts.indexOf(sl.shift)<0) alerts.push({type:'ineligible',date:sl.date,msg:dayLabel(sl.date)+' : '+st.name+' est sur le créneau '+sl.label+' sans y être prévu(e)'});
         else if(!canWork(st.person,sl.shift,sl.date,data)) alerts.push({type:'ineligible',date:sl.date,msg:dayLabel(sl.date)+' : '+st.name+' ne fait pas le créneau '+sl.label+' le '+WEEK_NAMES[weekday(sl.date)-1]});
       });
@@ -2021,18 +2047,24 @@ const Core = (function(){
       // Le compteur d'heures sup. des mois validés s'y ajoute (heures dues) ou s'en retire (à rendre), pour le
       // ramener à 0 (targetOf). Les congés ne s'ajoutent pas aux heures travaillées :
       // planned ne contient que des heures de créneaux. C'est le même objectif que celui de propose() (targetOf).
-      const t=targetOf(st.person,rules,st.carry,m);
+      // Dimanches et jours fériés : heures offertes (gift) des jours fériés chômés, heures en plus au compteur (bonus) des
+      // dimanches et jours fériés travaillés. Le bonus n'entre pas dans les heures prévues.
+      if(!st.boss){
+        st.holidaysOff=allDays.filter(function(d){ return holidayOf(data,d)&&started(st.person,d)&&!st.days[d]; }).length; st.gift=st.holidaysOff*HOLIDAY_GIFT;
+        st.specialDays=Object.keys(st.days).filter(function(d){ return isSpecialDay(data,d); }).length; st.bonus=st.specialDays*SPECIAL_DAY_BONUS;
+      }
+      const t=targetOf(st.person,rules,st.carry,m,st.holidaysOff);
       st.leaveHours=t.leave; st.base=t.base; st.target=t.target; st.planned=round2(st.planned); st.worked=st.planned;
       // goal : heures à faire (contrat − congés − compteur). remaining = heures à faire − heures prévues ;
-      // overtime = heures prévues − heures à faire : les heures sup. du mois (négatif : heures en moins).
+      // overtime = heures prévues + bonus − base : les heures sup. du mois (négatif : heures en moins).
       st.goal=st.target;
       st.remaining=st.boss?0:round2(st.goal-st.planned);
-      st.overtime=st.boss?0:round2(st.planned-st.base);
+      st.overtime=st.boss?0:round2(st.planned+st.bonus-st.base);
       // Règles de répartition cochées dans Réglages : signalées quand elles ne sont pas tenues. Les dimanches des
       // mois voisins déjà planifiés comptent (dernier dimanche du mois précédent, premier du mois suivant).
       // Seuls comptent les dimanches et les jours à partir de la date de prise en compte (st.sundays, myDays).
       const su=st.sundays, myDays=allDays.filter(function(d){ return started(st.person,d); });
-      if(!st.boss&&W.sundaySpread&&su.length){
+      if(!st.boss&&st.person.worksSundays!==false&&W.sundaySpread&&su.length){
         const pairs=[];
         if(su[0]===sundays[0]&&nb.prev&&nb.prev.off[st.id]&&!st.days[su[0]]) pairs.push(nb.prev.date);
         for(let i=0;i+1<su.length;i++) if(!st.days[su[i]]&&!st.days[su[i+1]]) pairs.push(su[i]);
@@ -2066,17 +2098,20 @@ const Core = (function(){
   // planning) ; short : version courte, affichée dans la case du calendrier.
   function emptyReason(data,sl,short){
     const mgrOff=data.employees.some(function(s){ return s.manager&&isAway(s,sl.date,sl.shift); });
-    const cand=data.employees.filter(function(s){ return !s.manager&&started(s,sl.date)&&s.shifts.indexOf(sl.shift)>=0&&(!s.shiftDays[sl.shift]||s.shiftDays[sl.shift].indexOf(weekday(sl.date))>=0); });
+    const listed=data.employees.filter(function(s){ return !s.manager&&started(s,sl.date)&&hasShift(s,sl.shift,sl.date); });
+    // Leur fiche dit s'ils travaillent les dimanches et les jours fériés.
+    const cand=listed.filter(function(s){ return worksOn(data,s,sl.date); });
     const away=cand.filter(function(s){ return isAway(s,sl.date,sl.shift); }), free=cand.filter(function(s){ return !isAway(s,sl.date,sl.shift); });
     const p=[];
     if(short){
       if(relayOpen(data,sl)) return 'gérant absent : placez un salarié en relais (Modifier)';
-      p.push(!cand.length?'aucun salarié prévu sur ce créneau':!free.length?'salariés possibles absents':'salariés possibles au repos ou déjà occupés');
+      p.push(listed.length&&!cand.length?'les salariés prévus ne travaillent pas ce jour-là':!cand.length?'aucun salarié prévu sur ce créneau':!free.length?'salariés possibles absents':'salariés possibles au repos ou déjà occupés');
       return p.join(', ');
     }
     if(mgrOff) p.push('le gérant est en congé ou indisponible');
     const relay=relayOpen(data,sl);
-    if(!cand.length) p.push('aucun '+(mgrOff?'autre ':'')+'salarié n’a ce créneau coché le '+WEEK_NAMES[weekday(sl.date)-1]+' dans l’onglet Équipe'+(relay?'':' (à cocher pour que la génération puisse l’y placer)'));
+    if(listed.length&&!cand.length) p.push('les salariés qui ont ce créneau ne travaillent pas les '+(holidayOf(data,sl.date)?'jours fériés':'dimanches')+' ('+listed.map(function(s){return s.name;}).join(', ')+')');
+    else if(!cand.length) p.push('aucun '+(mgrOff?'autre ':'')+'salarié n’a ce créneau coché le '+WEEK_NAMES[weekday(sl.date)-1]+' dans l’onglet Équipe'+(relay?'':' (à cocher pour que la génération puisse l’y placer)'));
     else if(!free.length) p.push('les salariés qui ont ce créneau sont en congé ou indisponibles ('+away.map(function(s){return s.name;}).join(', ')+')');
     else p.push(free.map(function(s){return s.name;}).join(', ')+' '+(free.length>1?'ont déjà leurs':'a déjà ses')+' jours de repos de la semaine à respecter ou un autre créneau à la même heure'+(away.length?' ; '+away.map(function(s){return s.name;}).join(', ')+' absent'+(away.length>1?'s':'')+' (congé ou indisponibilité)':''));
     return p.join(' ; ')+'.'+(relay?' Relais du gérant : dans « Modifier », tous les salariés de l’équipe sont proposés sur ce créneau.':'');
@@ -2110,7 +2145,7 @@ const Core = (function(){
     started:started, contractOf:contractOf, workEdges:workEdges, mailText:mailText, normalizeText:normalizeText, DEFAULT_MAIL_SUBJECT:DEFAULT_MAIL_SUBJECT, DEFAULT_MAIL_BODY:DEFAULT_MAIL_BODY, leaveCounts:leaveCounts, relayOpen:relayOpen, normalizeHolidays:normalizeHolidays,
     lastSunday:lastSunday, isSummer:isSummer, seasonOf:seasonOf, weeklyNeed:weeklyNeed,
     newData:newData, fromLegacy:fromLegacy, activitiesOf:activitiesOf, normalize:normalize, normalizeShift:normalizeShift, serialize:serialize,
-    MAX_DAY_HOURS:MAX_DAY_HOURS, MAX_WORK_DAYS:MAX_WORK_DAYS, findEmployee:findEmployee, findShift:findShift, canWork:canWork, hasShift:hasShift, managerPresent:managerPresent, onLeave:onLeave, isBlocked:isBlocked, blockedOn:blockedOn, isAway:isAway, leaveDayHours:leaveDayHours, splitNames:splitNames, nameKey:nameKey, applyOp:applyOp,
+    MAX_DAY_HOURS:MAX_DAY_HOURS, MAX_WORK_DAYS:MAX_WORK_DAYS, findEmployee:findEmployee, findShift:findShift, SPECIAL_DAY_BONUS:SPECIAL_DAY_BONUS, HOLIDAY_GIFT:HOLIDAY_GIFT, isSpecialDay:isSpecialDay, worksOn:worksOn, offReason:offReason, canWork:canWork, hasShift:hasShift, managerPresent:managerPresent, onLeave:onLeave, isBlocked:isBlocked, blockedOn:blockedOn, isAway:isAway, leaveDayHours:leaveDayHours, splitNames:splitNames, nameKey:nameKey, applyOp:applyOp,
     monthSlots:monthSlots, hasPlanning:hasPlanning, weeksOfMonth:weeksOfMonth, weekLabel:weekLabel, weekRules:weekRules, sundaysOf:sundaysOf,
     Store:Store, propose:propose, analyze:analyze, LOG_FILE:LOG_FILE, logLine:logLine};
 })();
@@ -2481,23 +2516,28 @@ function prorataText(st){
 function targetDetail(st){
   const p=[H(st.monthly)+' au contrat'+(st.prorata&&st.prorata.from?' (prorata : '+H(st.prorata.full)+' × '+st.prorata.days+'/'+st.prorata.monthLen+' jours)':'')];
   if(st.leaveHours) p.push('− '+H(st.leaveHours)+' de congé');
+  if(st.gift) p.push('− '+H(st.gift)+' de '+(st.holidaysOff>1?st.holidaysOff+' jours fériés chômés':'jour férié chômé'));
   // Compteur d'heures sup. des mois validés : heures dues ajoutées, heures à rendre retirées (purge du compteur).
   if(st.carry<-0.01) p.push('+ '+H(-st.carry)+' dues des mois précédents');
   else if(st.carry>0.01) p.push('− '+H(st.carry)+' à rendre des mois précédents');
   return p.length>1||(st.prorata&&st.prorata.from)?p.join(' '):'contrat';
 }
+// bonusText : ce que les dimanches et jours fériés travaillés ajoutent au compteur. Texte brut, vide sans bonus.
+function bonusText(st){
+  return st.bonus?'+ '+H(st.bonus)+' ('+st.specialDays+(st.specialDays>1?' dimanches ou jours fériés travaillés':' dimanche ou jour férié travaillé')+' × '+H(C.SPECIAL_DAY_BONUS)+')':'';
+}
 // overtimeOf(st, m) : HEURES SUPPLÉMENTAIRES, c'est-à-dire le surplus (positif) ou le manque (négatif) d'heures :
-//   month ... ce mois : heures prévues − heures à faire (contrat moins congés)
+//   month ... ce mois : heures prévues + bonus des dimanches et jours fériés travaillés − base (contrat moins congés et fériés chômés)
 //   total ... cumul : heures sup. des mois validés (cadenas) avant m + ce mois. Pour un mois validé, c'est le cumul
 //             enregistré à la validation. Positif : heures à rendre ; négatif : heures dues.
 // Le compteur entre dans les heures à faire du mois suivant pour être ramené à 0 (Core.targetOf) : atteindre les heures
 // à faire du mois donne un cumul de 0. Seuls les mois validés y sont gardés.
 // html : la ligne de la carte (valeurs calculées, aucun texte saisi) ; tip : bulle d'aide, texte brut.
 function overtimeOf(st,m){
-  const done=C.isValidated(S.data,m), month=C.round2(st.planned-st.base);
+  const done=C.isValidated(S.data,m), month=st.overtime;
   const total=done?C.carryBefore(S.data,C.addMonths(m,1),st.id):C.round2(st.carry+month);
   return {month:month, total:total,
-    tip:'Heures supplémentaires de '+C.monthLabel(m)+' : '+C.signedHours(month)+' = heures prévues ('+H(st.planned)+') − contrat moins congés ('+H(st.base)+'). '+
+    tip:'Heures supplémentaires de '+C.monthLabel(m)+' : '+C.signedHours(month)+' = heures prévues ('+H(st.planned)+') '+bonusText(st)+(st.bonus?' ':'')+'− contrat moins congés et jours fériés chômés ('+H(st.base)+'). '+
       'Recalculées à chaque changement du planning, même fait à la main. Cumul avec les mois validés (cadenas) : '+C.signedHours(total)+(total>0.01?' (à rendre)':total<-0.01?' (dues)':'')+'.'};
 }
 // shortSigned : écart d'heures en version courte pour le badge : 3 → « +3h », −1,5 → « −1h30 », 0 → « 0h ».
@@ -2831,6 +2871,7 @@ function personSheet(s){
     '<span>Heures prévues : <b>'+esc(H(st.planned))+'</b></span>'+
     '<span>Heures à faire : <b>'+esc(H(st.target))+'</b> ('+esc(targetDetail(st))+')</span>'+
     '<span>'+esc(gap.txt)+'</span>'+
+    (st.bonus?'<span>Heures sup. en plus : '+esc(bonusText(st))+'</span>':'')+
     summary.activities.map(function(a){ return '<span><span class="act c'+(a.index%4)+'">'+esc(a.label)+'</span><b>'+esc(H(st.hoursBy[a.key]||0))+'</b></span>'; }).join('')+
     (bal&&bal.initial!=null?'<span>Congés '+esc(bal.period.label)+' : <b>'+esc(daysText(bal.remaining))+'</b> restant'+(Math.abs(bal.remaining)>1?'s':'')+' sur '+esc(daysText(bal.initial))+'</span>':'');
   const rule=!st.boss&&st.leaveDays.length?'<p class="sheet-rule">Congés : '+esc(leaveText(st))+'. '+esc(leaveRule(st))+'</p>':'';
@@ -3239,7 +3280,7 @@ function slotView(sl,asg,summary,past,editing){
   const missing=Math.max(0,sl.min-c);
   if(!ids.length&&!why){
     // Créneau facultatif, vide, que personne de l'équipe ne peut tenir ce jour-là (ex. magasin le mercredi) : masqué.
-    if(!sl.min&&!S.data.employees.some(function(s){return C.canWork(s,sl.shift,sl.date);})) return null;
+    if(!sl.min&&!S.data.employees.some(function(s){return C.canWork(s,sl.shift,sl.date,S.data);})) return null;
     // Réglage « Afficher dans le planning même si personne n'est affecté » décoché : le créneau vide est masqué
     // (un magasin sans personne de tout le mois disparaît ainsi du planning). Restent visibles : en modification,
     // pour pouvoir y placer quelqu'un, et un créneau indispensable à venir (il manque quelqu'un : c'est une alerte).
@@ -3323,10 +3364,10 @@ function personSelect(sl,cur,pos){
     // RELAIS DU GÉRANT (Core.relayOpen) : créneau « Ne jamais laisser vide » un jour où le gérant est en congé : tous les
     // salariés sont proposés, même sans ce créneau coché dans Équipe (la génération, elle, ne les y place pas).
     // Pas encore prise en compte ce jour-là (date de prise en compte) : jamais proposée.
-    const allowed=C.canWork(s,sl.shift,sl.date), free=!allowed&&C.started(s,sl.date)&&!C.isAway(s,sl.date,sl.shift);
+    const allowed=C.canWork(s,sl.shift,sl.date,S.data), free=!allowed&&C.started(s,sl.date)&&!C.isAway(s,sl.date,sl.shift);
     const extra=free&&s.manager, relay=free&&!s.manager&&relay0;
     if(!allowed&&!extra&&!relay&&s.id!==cur) return;
-    h+='<option value="'+esc(s.id)+'"'+(s.id===cur?' selected':'')+'>'+esc(firstName(s))+(allowed?'':extra?' (hors jours fixes)':relay?' (relais gérant)':C.onLeave(s,sl.date)?' (en congé)':C.isBlocked(s,sl.date,sl.shift)?' (indisponible)':!C.started(s,sl.date)?' (pas encore arrivé(e))':' (pas prévu)')+'</option>';
+    h+='<option value="'+esc(s.id)+'"'+(s.id===cur?' selected':'')+'>'+esc(firstName(s))+(allowed?'':extra?' (hors jours fixes)':relay?' (relais gérant)':C.onLeave(s,sl.date)?' (en congé)':C.isBlocked(s,sl.date,sl.shift)?' (indisponible)':!C.started(s,sl.date)?' (pas encore arrivé(e))':!C.worksOn(S.data,s,sl.date)?' (pas les '+C.offReason(S.data,s,sl.date)+')':' (pas prévu)')+'</option>';
   });
   return h+'</select>';
 }
@@ -3346,7 +3387,7 @@ function checksCard(summary){
   }
   // Heures du mois : un salarié qui n'est pas à son compte, en moins comme en plus.
   summary.stats.filter(function(st){return !st.boss;}).reverse().forEach(function(st){
-    const why=st.leaveHours||Math.abs(st.carry)>0.01?', soit '+targetDetail(st):'';
+    const why=st.leaveHours||st.gift||Math.abs(st.carry)>0.01?', soit '+targetDetail(st):'';
     const goal=H(st.goal)+' à faire'+why;
     if(st.remaining>0.01) items.unshift(st.name+' : il manque '+H(st.remaining)+' ('+H(st.planned)+' prévues pour '+goal+').');
     else if(st.remaining<-0.01) items.unshift(st.name+' : '+H(-st.remaining)+' en surplus ('+H(st.planned)+' prévues pour '+goal+').');
@@ -3425,6 +3466,9 @@ function employeesView(){
         '<label class="field" title="Année de congés '+esc(lp.label)+'. Les jours de congé posés ensuite sont décomptés de ce solde."><span>Congés au 1er juin '+lp.key+' (jours)</span><input type="number" id="leave0-'+id+'" data-keep min="0" max="100" step="0.5" value="'+(s.leaveStart&&lp.key in s.leaveStart?s.leaveStart[lp.key]:'')+'" placeholder="non saisi"></label>')+
       // Gérant : les créneaux et jours cochés sont ses JOURS DE PRÉSENCE FIXES (seul endroit où ils se règlent) :
       // il y est placé d'office, et nulle part ailleurs par la génération. Salarié : créneaux et jours possibles.
+      '</div><div class="field">'+
+        '<label class="check" title="Décochée : la génération ne place jamais la personne un dimanche. Un dimanche travaillé ajoute 4 h aux heures sup."><input type="checkbox" id="worksun-'+id+'" data-keep'+(s.worksSundays!==false?' checked':'')+'>Travaille les dimanches</label>'+
+        '<label class="check" title="Décochée : la génération ne place jamais la personne un jour férié. Travaillé, il ajoute 4 h aux heures sup. ; chômé, il retire 4 h des heures à faire."><input type="checkbox" id="workhol-'+id+'" data-keep'+(s.worksHolidays!==false?' checked':'')+'>Travaille les jours fériés</label>'+
       '</div><div class="field"><span class="can-title"><span class="hours-fields">Peut travailler</span><span class="boss-note" style="margin:0">Jours de présence fixes du gérant</span></span>'+
       '<p class="help boss-note" style="margin:0 0 .3rem">Les jours cochés, le gérant est placé d’office sur le créneau (sauf en congé) ; la génération ne le place jamais ailleurs. Il peut toujours s’ajouter à la main dans le planning.</p>'+shifts.map(function(p){
         const on=s.shifts.indexOf(p.id)>=0, jp=s.shiftDays[p.id];
@@ -3460,7 +3504,7 @@ function otHistoryPanel(s){
       '<td class="num">'+(r.validated?'<b>'+esc(shortSigned(r.total))+'</b>':'<span class="help">'+esc(shortSigned(r.total))+'</span>')+'</td>'+
       '<td>'+(r.validated?ico('lock')+'Validé'+(r.at?' le '+esc(dateTimeStr(r.at)):''):'<span class="help">En cours : provisoire, hors cumul</span>')+'</td></tr>';
   });
-  return h+'</tbody></table></div><p class="help">Écart du mois = heures prévues − heures à faire (contrat moins congés). Seuls les mois validés (cadenas, onglet Planning) entrent dans le cumul. Le mois en cours (le suivant du dernier mois validé) est provisoire, recalculé à chaque changement de son planning ; les mois planifiés plus loin ne sont pas comptés.</p></div>';
+  return h+'</tbody></table></div><p class="help">Écart du mois = heures prévues + 4 h par dimanche ou jour férié travaillé − heures à faire (contrat moins congés et 4 h par jour férié chômé). Seuls les mois validés (cadenas, onglet Planning) entrent dans le cumul. Le mois en cours (le suivant du dernier mois validé) est provisoire, recalculé à chaque changement de son planning ; les mois planifiés plus loin ne sont pas comptés.</p></div>';
 }
 // addCard : saisie de nouvelles personnes (prénom et nom, une personne par ligne).
 function addCard(){
@@ -3694,7 +3738,7 @@ const actions={
       // Date de prise en compte : vide, ou une date valide.
       const startEl=document.getElementById('start-'+id), startDate=startEl?String(startEl.value).trim():(s.startDate||'');
       if(startDate&&!C.isValidIso(startDate)){ errors.push(name+' : la date de prise en compte n’est pas valide'); return; }
-      const op={type:'updateEmployee',employee:id,name:name,email:email,startDate:startDate,hours:boss?0:hours,boss:boss,rest:boss?0:rest,sundays:boss?0:sundays,shifts:shifts,days:days};
+      const op={type:'updateEmployee',employee:id,name:name,email:email,startDate:startDate,hours:boss?0:hours,boss:boss,rest:boss?0:rest,sundays:boss?0:sundays,worksSundays:document.getElementById('worksun-'+id).checked,worksHolidays:document.getElementById('workhol-'+id).checked,shifts:shifts,days:days};
       // Solde de congés au 1er juin (vide : non saisi), de 0 à 100 jours, par demi-journée.
       const elLeave=document.getElementById('leave0-'+id);
       if(elLeave&&!boss){
@@ -3833,7 +3877,7 @@ const actions={
   'validate-month':function(){
     const m=S.month; if(previewHere()||!C.hasPlanning(S.data,m)) return;
     const an=C.analyze(S.data,m,savedAsg(),{today:C.today()});
-    const lines=an.stats.filter(function(st){return !st.boss;}).map(function(st){ const g=C.round2(st.planned-st.base); return '- '+st.name+' : '+H(st.planned)+' prévues pour '+H(st.base)+' (contrat moins congés) → écart '+C.signedHours(g)+(g<-0.01?' (heures dues)':g>0.01?' (heures à rendre)':''); });
+    const lines=an.stats.filter(function(st){return !st.boss;}).map(function(st){ const g=st.overtime; return '- '+st.name+' : '+H(st.planned)+' prévues '+bonusText(st)+(st.bonus?' ':'')+'pour '+H(st.base)+' (contrat moins congés et jours fériés chômés) → écart '+C.signedHours(g)+(g<-0.01?' (heures dues)':g>0.01?' (heures à rendre)':''); });
     const conf=Object.keys(C.leaveConflicts(S.data,m,savedAsg(),'')).length;
     if(!confirm((conf?'ATTENTION : '+plural(conf,'jour')+' où une personne en congé est placée au planning ; ces heures seraient comptées comme travaillées.\n\n':'')+'Valider '+C.monthLabel(m)+' ?\n\nLe mois est verrouillé : son planning et ses congés ne peuvent plus être modifiés. L’écart de chacun s’ajoute à ses heures sup. :\n'+(lines.join('\n')||'- aucun salarié')+'\n\nLes heures à faire des mois suivants ne changent pas. Le cadenas permet de déverrouiller le mois.')) return;
     execute({type:'validateMonth',month:m,val:true});

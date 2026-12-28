@@ -140,7 +140,8 @@ Toutes les règles de calcul sont dans le module `Core` de `planning-elevage.htm
 ```
 heures prévues   = somme des durées des créneaux où la personne est placée dans le mois
 heures de congé  = jours de congé déduits × valeur d'un jour de congé            (voir 2.3)
-heures à faire   = heures du contrat du mois − heures de congé − compteur d'heures sup.  (au moins 0, voir 2.5)
+heures à faire   = heures du contrat du mois − heures de congé − 4 h × jours fériés chômés
+                   − compteur d'heures sup.                                      (au moins 0, voir 2.5)
 écart            = heures à faire − heures prévues
 ```
 
@@ -159,7 +160,7 @@ Exemple : 151 h par mois, prise en compte le 16 janvier 2027 (16 jours sur 31) :
 
 - **Les congés sont déduits des heures à faire ; ils ne s'ajoutent pas aux heures travaillées.** Les heures prévues ne contiennent donc que des heures réellement planifiées sur des créneaux.
 - Les heures à faire tiennent compte du compteur d'heures sup. des mois validés : les heures dues s'y ajoutent, les heures à rendre s'en retirent (voir 2.5).
-- La génération vise toujours les heures à faire. Les heures sup. du mois sont **calculées automatiquement** : heures prévues − heures à faire (contrat moins congés). Elles se recalculent à chaque changement du planning, y compris fait à la main : placer quelqu'un en plus fait apparaître des heures sup.
+- La génération vise toujours les heures à faire. Les heures sup. du mois sont **calculées automatiquement** : heures prévues + 4 h par dimanche ou jour férié travaillé − heures à faire (contrat moins congés et jours fériés chômés). Elles se recalculent à chaque changement du planning, y compris fait à la main : placer quelqu'un en plus fait apparaître des heures sup.
 - La carte de chaque salarié affiche « *heures prévues* sur *heures à faire* » et, en haut à droite, un badge `+Xh` (heures sup., vert-bleu) ou `−Xh` (heures en moins, orangé). La bulle du badge détaille le calcul et le cumul avec les mois validés. À côté, un second badge : « Congés restants : X » (solde de l'année de congés, orangé s'il est dépassé ; le détail du mois est dans la bulle). Les dimanches de repos manquants restent signalés dans « Points à vérifier ».
 - La génération automatique vise exactement les heures à faire (`T` dans `propose()`), et l'analyse les compare aux heures prévues (`analyze()`) : les deux utilisent la même formule (`targetOf()`).
 - Les heures sont additionnées telles quelles (créneau de 3 h = 3 h). Il n'y a ni majoration, ni pause déduite, ni heures supplémentaires calculées : l'outil planifie, il ne fait pas la paie.
@@ -216,12 +217,20 @@ Une semaine entière de congé avec 2 jours de repos compte donc 5 jours (jours 
 
 ### 2.5 Compteur d'heures supplémentaires : mois validés
 
+**Dimanches et jours fériés** (salariés seulement, jamais le gérant) :
+
+- un dimanche ou un jour férié **travaillé** ajoute 4 h au compteur (`SPECIAL_DAY_BONUS`), par jour et non par créneau ; un jour férié qui tombe un dimanche compte une seule fois. Ces 4 h ne sont pas des heures prévues : elles se compensent à partir du mois suivant, par le compteur ;
+- un jour férié **chômé** (aucun créneau ce jour-là, repos et congé compris, à partir de la date de prise en compte) retire 4 h des heures à faire (`HOLIDAY_GIFT`) : elles sont offertes, pas à récupérer. L'objectif de `propose()` dépend donc du planning essayé (`T[e][k]`, k = jours fériés chômés) ;
+- fiche Équipe, cases « Travaille les dimanches » et « Travaille les jours fériés » (cochées par défaut) : décochée, la génération ne place jamais la personne ces jours-là (`worksOn()`) ; placée à la main, elle est signalée.
+
 Un mois se **valide** avec le cadenas, à côté du choix du mois (`validateMonth` dans `Core.applyOp()`). À la validation, l'écart de chaque salarié est noté dans le fichier :
 
 ```
-écart du mois           = heures prévues − (contrat − congés)                       (gardé dans l'historique)
+écart du mois           = heures prévues + 4 h × dimanches ou jours fériés travaillés
+                          − (contrat − congés − 4 h × jours fériés chômés)          (gardé dans l'historique)
 heures sup. avant m     = somme des écarts des mois validés avant m                 (carryBefore())
-heures à faire du mois  = contrat − congés − heures sup. avant m                    (targetOf(), au moins 0)
+heures à faire du mois  = contrat − congés − 4 h × jours fériés chômés
+                          − heures sup. avant m                                     (targetOf(), au moins 0)
 heures sup. cumulées    = heures sup. avant m + écart du mois m                     (0 si les heures à faire sont atteintes)
 ```
 
@@ -423,7 +432,7 @@ Chaque créneau se saisit dans des champs texte, sans liste déroulante :
   - « **Indisponible** » marque les **créneaux** où une personne ne peut pas travailler **hors congés** (rendez-vous médical, par exemple). Choisir la personne : chaque jour du calendrier affiche ses créneaux prévus (onglet Équipe) sous forme de boutons ; un clic rend le créneau indisponible (barré), un second clic le rend disponible. Chaque clic est enregistré. Le jour porte ensuite « Indispo · Prénom : Élevage 9h–13h » (cadre en pointillés). La génération et les re-générations ne placent jamais la personne sur ces créneaux ; ses autres créneaux du jour restent possibles. **Rien n'est décompté**, ni des congés ni des heures à faire. Un congé posé le même jour remplace les créneaux indisponibles (il couvre la journée) : l'indisponibilité disparaît, et le congé est décompté des heures à faire comme tout congé. Si la personne était déjà placée sur le créneau dans le planning enregistré, elle en est retirée aussitôt : le gérant choisit qui la remplace avec « Modifier », sans re-générer.
   - **Congé posé après la génération** : la personne est **aussitôt retirée** de ses créneaux de ce jour-là dans le planning enregistré (noté au journal), et ses heures à faire baissent du congé. Le reste du planning ne bouge pas : pas besoin de re-générer. Une place indispensable laissée vide est signalée en rouge, à compléter avec « Modifier » si besoin.
   - **Indisponibilité posée après la génération** : la personne est **aussitôt retirée** de ce créneau dans le planning enregistré (noté au journal) ; le reste du planning ne bouge pas. Le gérant choisit lui-même qui la remplace avec « Modifier », sans re-générer (la place vide est signalée en rouge si elle est indispensable).
-  - La carte de chaque salarié affiche en haut à droite ses **heures sup.** du mois dans un badge : `+Xh` (vert-bleu) ou `−Xh` (orangé), c'est-à-dire heures prévues − contrat moins congés, recalculées à chaque modification du planning. La bulle du badge donne le cumul avec les mois validés (voir 2.5), rappelé sous la barre : « Heures sup. : −8h ce mois · cumul −9h ». À côté : le badge « Congés restants : X ». Le nombre de jours travaillés est sur la fiche d'heures.
+  - La carte de chaque salarié affiche en haut à droite ses **heures sup.** du mois dans un badge : `+Xh` (vert-bleu) ou `−Xh` (orangé), c'est-à-dire l'écart du mois (voir 2.5), recalculées à chaque modification du planning. La bulle du badge donne le cumul avec les mois validés (voir 2.5), rappelé sous la barre : « Heures sup. : −8h ce mois · cumul −9h ». À côté : le badge « Congés restants : X ». Le nombre de jours travaillés est sur la fiche d'heures.
   - **Semaines à cheval sur deux mois** : si le mois voisin n'est pas encore planifié, un avertissement le signale, et la case hors du mois porte la mention « … pas encore planifié ». Re-générer le mois une fois le voisin planifié.
   - **Jours du mois voisin** (début et fin de calendrier) : ils montrent, grisés et pour information seulement, le planning enregistré de ce mois-là (créneaux et personnes, congés, créneaux indisponibles, jours fériés), filtré comme le reste dans le planning individuel. Rien n'y est cliquable : pour les modifier, ouvrir ce mois-là. Sans planning enregistré, seuls les créneaux du jour sont affichés.
   - **Planifier à l'avance** : tout mois peut être généré, modifié ou validé, même si le précédent n'est pas validé. L'historique des heures sup. ne compte que les mois validés et le mois en cours (`planBlocker()`) : un planning fait plus loin à l'avance n'y entre pas.
@@ -509,7 +518,7 @@ Exemple de contenu (valeurs fictives), version 2 du format :
  "employees": [ { "id": "s…", "name": "Salarié A", "email": "salarie.a@exemple.fr", "monthlyHours": 151, "manager": false,
                   "restDaysPerWeek": 2, "sundaysOffPerMonth": 2, "shifts": ["p…"],
                   "shiftDays": { "p…": [1,2,4,5,6] }, "leaveDays": ["2026-12-14", "2026-12-15"], "blockedSlots": ["2026-12-09|p…"],
-                  "leaveStart": { "2026": 25 }, "startDate": null } ],
+                  "leaveStart": { "2026": 25 }, "startDate": null, "worksSundays": true, "worksHolidays": true } ],
  "removedIds": [],
  "schedules": { "2027-01": { "assignments": { "2027-01-04|p…": ["s…"] }, "locks": [], "savedAt": "…",
                              "validated": { "at": "…", "balance": { "s…": -3 } } } },
@@ -527,7 +536,7 @@ Exemple de contenu (valeurs fictives), version 2 du format :
 | `schedules` | Plannings par mois : `assignments` (« date\|créneau » → personnes), `locks` (jours gardés à la main), `savedAt`, `validated` (`null`, ou mois validé : date et écart de chaque salarié, en heures) |
 | `log` | Toujours vide dans le fichier : tampon avant l'écriture du journal `.log` |
 
-**Fichier créé avec une version précédente de la page** : il s'ouvre tel quel, avec ses réglages, son équipe et ses plannings. Les nouvelles clés (`activities`, `startDate`) en sont absentes : elles valent alors « aucun réglage » et « pas de date », et rien ne change dans les calculs (même planning généré, mêmes heures à faire), sauf le message de repos des semaines à cheval, plus juste (voir 2.4). Il suffit de remplacer `planning-elevage.html` dans le dossier, à côté du fichier de données ; elles sont écrites à la prochaine modification.
+**Fichier créé avec une version précédente de la page** : il s'ouvre tel quel, avec ses réglages, son équipe et ses plannings. Les clés `worksSundays` et `worksHolidays`, absentes, valent vrai ; les 4 h des dimanches et des jours fériés s'appliquent à tout mois non validé, et l'écart noté des mois validés ne change pas. Les clés `activities` et `startDate` en sont absentes : elles valent alors « aucun réglage » et « pas de date », et rien ne change pour elles dans les calculs (même planning généré, mêmes heures à faire), sauf le message de repos des semaines à cheval, plus juste (voir 2.4). Il suffit de remplacer `planning-elevage.html` dans le dossier, à côté du fichier de données ; elles sont écrites à la prochaine modification.
 
 **Créneaux d'une version antérieure** : un créneau avait un nom (« Matin »). Il n'en a plus : à la lecture, un créneau sans activité prend son ancien nom comme activité, et le nom n'est plus réécrit dans le fichier.
 
@@ -550,6 +559,7 @@ Pour restaurer une sauvegarde, la replacer dans le dossier sous le nom `planning
 | Changer la valeur d'un jour de congé | `leaveDayHours()`, et le plafond par semaine dans `weekRules()` |
 | Changer le calcul des heures à faire | `targetOf()`, utilisée par `analyze()` (affichage) et `propose()` (génération) |
 | Changer le prorata d'une arrivée en cours de mois | `contractOf()` (heures) ; repos de la semaine d'arrivée : `weekRules()` (`preStart`) ; dimanches : `sundaysRequired()` |
+| Changer les 4 h des dimanches et des jours fériés | `SPECIAL_DAY_BONUS`, `HOLIDAY_GIFT` ; `isSpecialDay()`, `analyze()`, `targetOf()` et `cost()` dans `propose()` |
 | Changer les fermetures d'une activité | `closedOnHoliday()` et `monthSlots()` (jours fériés) |
 | Changer la limite de jours de travail d'affilée | `MAX_WORK_DAYS` ; `workEdges()`, `build()` et `cost()` dans `propose()`, `analyze()` |
 | Changer le compteur d'heures sup. | `carryBefore()`, l'écart noté par `validateMonth` dans `Core.applyOp()`, et `overtimeOf()` pour la carte |

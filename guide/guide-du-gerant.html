@@ -74,7 +74,7 @@ td.k{font-weight:700;white-space:nowrap}
   <div class="sub">Comprendre l’outil et vérifier ses calculs</div>
   <hr>
   <p class="lead">Tous les exemples de ce guide suivent une même équipe <b>fictive</b>, la <b>Ferme des Tilleuls</b> : <b>Julien Moreau</b>, le gérant, et deux salariés, <b>Léa Bernard</b> et <b>Hugo Lefèvre</b>. Les captures d’écran viennent de l’outil, avec ces données d’exemple, sur les mois de décembre 2026 et janvier 2027.</p>
-  <p class="lead">Version de décembre 2026. Nouveautés : réglage des activités (fermeture les jours fériés), 6 jours de travail d’affilée au plus, message Gmail réglable, impression en PDF, date de prise en compte d’une personne, repos des semaines à cheval sur deux mois.</p>
+  <p class="lead">Version de décembre 2026. Nouveautés : réglage des activités (fermeture les jours fériés), 6 jours de travail d’affilée au plus, heures des dimanches et des jours fériés, message Gmail réglable, impression en PDF, date de prise en compte d’une personne, repos des semaines à cheval sur deux mois.</p>
 </section>
 
 <!-- ============ 2. SOMMAIRE ============ -->
@@ -94,11 +94,12 @@ td.k{font-weight:700;white-space:nowrap}
     <tr class="s"><td>4.7 Semaines à cheval sur deux mois</td><td class="dots"></td><td class="p">11</td></tr>
     <tr class="s"><td>4.8 Arrivée en cours de mois</td><td class="dots"></td><td class="p">12</td></tr>
     <tr class="s"><td>4.9 Six jours de travail d’affilée au plus</td><td class="dots"></td><td class="p">12</td></tr>
-    <tr><td>5. Au quotidien : congés et indisponibilités</td><td class="dots"></td><td class="p">13</td></tr>
-    <tr><td>6. Fin de mois : valider et suivre les heures sup.</td><td class="dots"></td><td class="p">14</td></tr>
-    <tr><td>7. Imprimer et envoyer</td><td class="dots"></td><td class="p">15</td></tr>
-    <tr><td>8. Vérifier un calcul soi-même</td><td class="dots"></td><td class="p">16</td></tr>
-    <tr><td>9. Questions fréquentes</td><td class="dots"></td><td class="p">17</td></tr>
+    <tr class="s"><td>4.10 Dimanches et jours fériés</td><td class="dots"></td><td class="p">13</td></tr>
+    <tr><td>5. Au quotidien : congés et indisponibilités</td><td class="dots"></td><td class="p">14</td></tr>
+    <tr><td>6. Fin de mois : valider et suivre les heures sup.</td><td class="dots"></td><td class="p">15</td></tr>
+    <tr><td>7. Imprimer et envoyer</td><td class="dots"></td><td class="p">16</td></tr>
+    <tr><td>8. Vérifier un calcul soi-même</td><td class="dots"></td><td class="p">17</td></tr>
+    <tr><td>9. Questions fréquentes</td><td class="dots"></td><td class="p">18</td></tr>
   </table>
   <div class="box note"><b class="t">Comment lire ce guide</b>Les chapitres 1 à 3 expliquent l’utilisation. Le chapitre 4 détaille chaque calcul avec des chiffres que vous pouvez refaire à la calculatrice. Le chapitre 8 est une fiche de vérification à suivre pas à pas. Les encadrés <span class="tag ex">Exemple</span> reprennent les chiffres de la Ferme des Tilleuls ; les encadrés <span class="tag warn">Attention</span> signalent un piège fréquent. La mention <span class="new">nouveau</span> signale ce qui a changé en décembre 2026.</div>
   <div class="num">2</div>
@@ -184,6 +185,7 @@ td.k{font-weight:700;white-space:nowrap}
     <li><b>Heures par mois</b> : le contrat (152 h pour Léa).</li>
     <li><b>Prise en compte à partir du</b> (facultatif) : la date d’arrivée d’une personne en cours de mois. Avant, elle n’est jamais placée ; le mois de son arrivée, ses heures sont <b>proratisées</b> (4.8). <span class="new">nouveau</span></li>
     <li><b>Jours de repos par semaine</b> et <b>dimanches de repos par mois</b> : respectés par la génération.</li>
+    <li><b>Travaille les dimanches</b>, <b>travaille les jours fériés</b> : décochée, la case écarte la personne de ces jours (4.10). <span class="new">nouveau</span></li>
     <li><b>Congés au 1er juin</b> : le solde de l’année de congés (juin → mai), saisi à la main. Pour une arrivée en cours d’année, saisissez directement le solde au prorata.</li>
     <li><b>Peut travailler</b> : les créneaux cochés et, pour chacun, les jours possibles (lettres L M M J V S D). <b>La génération ne place jamais quelqu’un sur un créneau ou un jour non coché.</b></li>
     <li><b>Gérant</b> : aucune heure n’est comptée. Ses créneaux cochés sont ses <b>jours de présence fixes</b> : il y est placé d’office (sauf congé), et nulle part ailleurs par la génération. Il peut toujours s’ajouter à la main.</li>
@@ -273,16 +275,17 @@ valeur d’un jour   = heures par semaine ÷ jours travaillés, arrondie à l’
 <section class="page">
   <div class="box ex"><b class="t">Exemple — les congés de Léa en janvier</b>Léa a 6 jours de congé : le ven. 1er janvier et du lun. 18 au ven. 22 janvier.<br>Le 1er janvier est férié : non décompté. Du 18 au 22 : 5 jours, dans la limite de 5 par semaine : décomptés.<br>Heures de congé du mois : 5 × 7 h = <b>35 h</b>. Jours posés pour le solde : <b>5 j</b>.</div>
   <h2>4.4 Heures à faire du mois</h2>
-  <div class="formula">heures à faire = contrat du mois − heures de congé − compteur d’heures sup. des mois validés</div>
+  <div class="formula">heures à faire = contrat du mois − heures de congé − 4 h par jour férié chômé
+                 − compteur d’heures sup. des mois validés</div>
   <p>Le <b>contrat du mois</b> est le nombre d’heures de la fiche, sauf le mois d’arrivée d’une personne, où il est proratisé (4.8). Le compteur (4.5) est <b>négatif</b> quand le salarié doit des heures : elles s’ajoutent aux heures à faire. Il est <b>positif</b> quand on lui doit des heures : elles se retirent. C’est ainsi que le compteur est ramené vers zéro, mois après mois.</p>
   <table>
     <tr><th>Janvier 2027</th><th>Contrat</th><th>Congés</th><th>Compteur avant janvier</th><th>Heures à faire</th></tr>
     <tr><td class="k">Léa</td><td>152 h</td><td>− 35 h</td><td>0 h</td><td><b>117 h</b></td></tr>
     <tr><td class="k">Hugo</td><td>90 h</td><td>0 h</td><td>−2 h (dues) → + 2 h</td><td><b>92 h</b></td></tr>
   </table>
-  <p>Une indisponibilité (rendez-vous médical…) ne change rien aux heures à faire : seules les heures de congé sont déduites.</p>
+  <p>Une indisponibilité (rendez-vous médical…) ne change rien aux heures à faire : seuls les congés et les jours fériés chômés sont déduits.</p>
   <h2>4.5 Heures sup. du mois et compteur</h2>
-  <div class="formula">écart du mois (badge) = heures prévues − (contrat − congés)
+  <div class="formula">écart du mois (badge) = heures prévues + 4 h par dimanche ou férié travaillé (4.10) − (contrat − congés − fériés chômés)
 cumul (compteur)     = compteur des mois validés + écart du mois</div>
   <p>L’écart du mois se calcule <b>sans le compteur</b> : il dit combien d’heures ce mois-ci a apporté ou retiré. Le cumul dit où en est le salarié au total.</p>
   <table>
@@ -337,6 +340,29 @@ cumul (compteur)     = compteur des mois validés + écart du mois</div>
   <div class="num">12</div>
 </section>
 
+<!-- ============ 12 bis. CHAPITRE 4 (5) ============ -->
+<section class="page">
+  <h2 style="margin-top:0">4.10 Dimanches et jours fériés <span class="new">nouveau</span></h2>
+  <p>Ces jours changent les heures des salariés. Le gérant n’est pas concerné.</p>
+  <table>
+    <tr><th style="width:42%">Ce jour-là</th><th>Effet</th></tr>
+    <tr><td class="k">Dimanche travaillé</td><td><b>+ 4 h</b> au compteur d’heures sup., en plus des heures faites</td></tr>
+    <tr><td class="k">Jour férié travaillé</td><td><b>+ 4 h</b> au compteur d’heures sup., en plus des heures faites</td></tr>
+    <tr><td class="k">Jour férié un dimanche, travaillé</td><td><b>+ 4 h</b> une seule fois</td></tr>
+    <tr><td class="k">Jour férié chômé</td><td><b>4 h de moins à faire</b> dans le mois : offertes, jamais à récupérer</td></tr>
+  </table>
+  <ul>
+    <li>Les 4 h se comptent par <b>jour travaillé</b>, quel que soit le nombre de créneaux. Elles ne sont pas des heures prévues : elles vont au compteur et se récupèrent à partir du mois suivant.</li>
+    <li>Un jour férié est <b>chômé</b> dès que la personne n’a aucun créneau ce jour-là, même en repos ou en congé.</li>
+    <li>Les jours fériés sont ceux saisis dans Réglages : un oubli fausse les heures du mois.</li>
+  </ul>
+  <div class="box ex"><b class="t">Exemple — 151 h par mois, un jour férié dans le mois, deux dimanches travaillés</b><b>Férié chômé</b> : 151 − 4 = <b>147 h</b> à faire. 147 h prévues : écart = 147 + 8 − 147 = <b>+8 h</b>, pour les deux dimanches.<br><b>Férié travaillé</b> : <b>151 h</b> à faire. 151 h prévues : écart = 151 + 12 − 151 = <b>+12 h</b>, pour deux dimanches et un jour férié.</div>
+  <h2>Qui travaille ces jours-là ?</h2>
+  <p>Sur la fiche de chacun (Équipe), deux cases : « <b>Travaille les dimanches</b> » et « <b>Travaille les jours fériés</b> ». Décochée, la génération ne place jamais la personne ces jours-là ; pour un jour férié qui tombe un dimanche, il faut les deux. Placée à la main, la personne est signalée dans « Points à vérifier ».</p>
+  <div class="box warn"><b class="t">Exemples et captures de ce guide</b>Les chiffres de Léa et de Hugo, et les captures d’écran, datent d’avant cette règle : ils ne comptent ni les 4 h des dimanches et jours fériés travaillés, ni les 4 h offertes. Le reste du calcul est inchangé.</div>
+  <div class="num">13</div>
+</section>
+
 <!-- ============ 13. CHAPITRE 5 ============ -->
 <section class="page">
   <h1><span class="n">5.</span> Au quotidien : congés et indisponibilités</h1>
@@ -356,7 +382,7 @@ cumul (compteur)     = compteur des mois validés + écart du mois</div>
     <li><b>Rien n’est décompté</b> : ni congé, ni heures à faire. Les heures se rattrapent sur d’autres jours.</li>
     <li>Poser ensuite un congé le même jour remplace l’indisponibilité : le congé est alors décompté normalement.</li>
   </ul>
-  <div class="num">13</div>
+  <div class="num">14</div>
 </section>
 
 <!-- ============ 14. Relais et CHAPITRE 6 ============ -->
@@ -377,7 +403,7 @@ cumul (compteur)     = compteur des mois validés + écart du mois</div>
     <li>▲ heures en plus, ▼ heures en moins, mois par mois.</li>
     <li>Seuls les <b>mois validés</b> entrent dans le cumul. Le mois en cours (celui qui suit le dernier mois validé) est affiché « provisoire » ; les mois planifiés plus loin à l’avance n’apparaissent pas.</li>
   </ul>
-  <div class="num">14</div>
+  <div class="num">15</div>
 </section>
 
 <!-- ============ 15. CHAPITRE 7 ============ -->
@@ -403,7 +429,7 @@ cumul (compteur)     = compteur des mois validés + écart du mois</div>
   </ol>
   <figure><img src="img/message-gmail.jpg" alt="Carte Message Gmail" style="max-height:36mm;width:auto;max-width:100%"><figcaption>Réglages → Message Gmail.</figcaption></figure>
   <p>L’<b>objet</b> et le <b>texte</b> du message se règlent dans Réglages → Message Gmail. <b>{mois}</b> y est remplacé par le mois du planning, par exemple « janvier 2027 ». Le message reste modifiable dans Gmail avant l’envoi. <span class="new">nouveau</span></p>
-  <div class="num">15</div>
+  <div class="num">16</div>
 </section>
 
 <!-- ============ 16. CHAPITRE 8 ============ -->
@@ -418,13 +444,13 @@ cumul (compteur)     = compteur des mois validés + écart du mois</div>
     <tr><td>4</td><td>Jours de congé décomptés</td><td>Retirer dimanches et fériés ; au plus 7 − repos par semaine.</td><td>6 posés − 1 férié = <b>5 j</b></td></tr>
     <tr><td>5</td><td>Heures de congé</td><td>Jours décomptés × valeur d’un jour.</td><td>5 × 7 = <b>35 h</b></td></tr>
     <tr><td>6</td><td>Compteur avant le mois</td><td>Somme des écarts des mois validés (Équipe → Historique).</td><td><b>0 h</b> (décembre : 0 h)</td></tr>
-    <tr><td>7</td><td>Heures à faire</td><td>Contrat du mois − congés − compteur.</td><td>152 − 35 − 0 = <b>117 h</b></td></tr>
-    <tr><td>8</td><td>Écart du mois (badge)</td><td>Prévues − (contrat du mois − congés).</td><td>116 − 117 = <b>−1 h</b></td></tr>
+    <tr><td>7</td><td>Heures à faire</td><td>Contrat du mois − congés − 4 h par férié chômé (4.10) − compteur.</td><td>152 − 35 − 0 = <b>117 h</b></td></tr>
+    <tr><td>8</td><td>Écart du mois (badge)</td><td>Prévues + 4 h par dimanche ou férié travaillé (4.10) − (contrat du mois − congés − fériés chômés).</td><td>116 − 117 = <b>−1 h</b></td></tr>
     <tr><td>9</td><td>Cumul</td><td>Compteur + écart du mois.</td><td>0 − 1 = <b>−1 h</b></td></tr>
     <tr><td>10</td><td>Solde de congés</td><td>Solde au 1er juin − jours décomptés depuis juin.</td><td>25 − 5 = <b>20 j</b></td></tr>
   </table>
   <div class="box note"><b class="t">Si un chiffre ne correspond pas</b>Vérifiez d’abord : un jour férié saisi dans Réglages (congé non décompté) ; un mois précédent non validé (son écart n’est pas dans le compteur) ; une date de prise en compte sur la fiche (contrat du mois proratisé) ; une fiche Équipe modifiée sans « Enregistrer ». Le journal <b>planning-elevage.log</b> retrace chaque modification avec sa date.</div>
-  <div class="num">16</div>
+  <div class="num">17</div>
 </section>
 
 <!-- ============ 17. CHAPITRE 9 ============ -->
@@ -448,7 +474,7 @@ cumul (compteur)     = compteur des mois validés + écart du mois</div>
   <p>La génération ne le fait jamais ; cela ne peut venir que d’un changement à la main. La journée est signalée en rouge, et l’enregistrement demande une confirmation.</p>
   <b class="q">Comment garder une copie de sécurité ?</b>
   <p>Réglages → Sauvegarde : « Télécharger une sauvegarde des données ». Le fichier téléchargé contient tout (équipe, créneaux, plannings).</p>
-  <div class="num">17</div>
+  <div class="num">18</div>
 </section>
 
 <!-- ============ 18. CHAPITRE 9 (suite) ============ -->
@@ -464,7 +490,7 @@ cumul (compteur)     = compteur des mois validés + écart du mois</div>
   <p>Sa fiche a une date de prise en compte : le mois de son arrivée, ses heures sont proratisées (4.8). Le mois suivant, elle retrouve son contrat entier. Ses repos et ses dimanches de repos ne sont pas proratisés, et son solde de congés se saisit à la main.</p>
   <b class="q">J’installe la nouvelle version de la page : vais-je perdre mes données ?</b>
   <p>Non. Remplacez seulement <b>planning-elevage.html</b> dans le dossier. Le fichier de données est repris tel quel : sans réglage d’activité ni date de prise en compte, les calculs et les plannings déjà générés ne changent pas. Par précaution, téléchargez d’abord une sauvegarde (Réglages → Sauvegarde).</p>
-  <div class="num">18</div>
+  <div class="num">19</div>
 </section>
 
 </body>
